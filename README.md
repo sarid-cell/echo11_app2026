@@ -38,8 +38,18 @@ indexable — `robots.txt` allows all and points to `sitemap.xml`; `index.html`
 carries a canonical (`https://www.echo11.space/`) and `WebApplication` JSON-LD.
 The legal pages and the legacy `echo11-app.html` keep `noindex`.
 Analytics use the same GA4 property as echo11.app (`G-TP9YRD6TN8`) with
-Consent Mode (cookies off until the in-app "Accept"); app events are
-`frequency_start` and `frequency_complete` with `source: "app"`.
+Consent Mode v2 (all storage denied until the in-app "Accept"). gtag.js loads
+only on www.echo11.space, or anywhere with `?ga_debug=1` (DebugView, marked
+internal); `?internal=1` marks a browser as internal traffic. Every app event
+carries `source: "app"`, `lang` and `account_state` (guest / signed_in).
+Listening events count real playback only: `frequency_start` (sound actually
+running), `frequency_progress` (minute 1, 5, 10, 20), `frequency_stop`
+(reason: pause, interrupted, hidden, exit, switch), `frequency_complete`,
+`playback_error`, each with `id`, `band`, `hz`, `category`, `placement` and
+`listen_seconds_delta`. Accounts: `auth_start`, `sign_up`, `login`,
+`invite_shown`, `invite_dismissed` (method and placement only).
+`app_arrival` fires when a link carries `?from=`. No email, user ID or mood
+is ever sent.
 
 ## CSS
 
