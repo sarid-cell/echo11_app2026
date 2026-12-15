@@ -11,6 +11,10 @@
 
    Design review on a preview (never on www.echo11.space): ?auth_demo=1 shows the
    buttons without signing anyone in; ?auth_demo=invite also opens the invite.
+   ?preview=welcome | invite | guest | member runs the whole page on in-memory
+   storage with sample data (set up in the <head> of index.html): no Supabase call,
+   no email, no analytics, and the real history on the device is left alone.
+   Previews show Google only, the planned first method; add &email=1 for email too.
 
    Analytics (GA4 through window.echoTrack): auth_start, sign_up, login,
    invite_shown, invite_dismissed, with method and placement only. Never an
@@ -133,9 +137,11 @@
     return h === 'www.echo11.space' || h === 'echo11.space';
   }
 
-  /* Preview-only design mode. Ignored on the production domain. */
+  /* Preview links (sandboxed in index.html) and the older ?auth_demo design mode. Both ignored on the production domain. */
+  var preview = productionHost() ? '' : (root.__echoPreview || '');
   var demo = (function () {
     if (productionHost()) return '';
+    if (preview) return preview === 'invite' ? 'invite' : '1';
     try {
       var q = new URLSearchParams(location.search).get('auth_demo');
       if (q === '0') sessionStorage.removeItem('echo:authDemo');
@@ -232,7 +238,7 @@
 
   function loadConfig() {
     if (state.configPromise) return state.configPromise;
-    if (localHost()) {
+    if (localHost() || preview) {
       state.enabled = false;
       state.configPromise = Promise.resolve(null);
       return state.configPromise;
@@ -252,7 +258,8 @@
   function availableMethods() {
     if (state.methodsPromise) return state.methodsPromise;
     if (demo) {
-      state.methodsPromise = Promise.resolve({ google: true, email: true });
+      var withEmail = !preview || /[?&]email=1(&|$)/.test(location.search);
+      state.methodsPromise = Promise.resolve({ google: true, email: withEmail });
       return state.methodsPromise;
     }
     state.methodsPromise = loadConfig().then(function (cfg) {
@@ -405,29 +412,56 @@
     if (state.session && state.session.user) {
       var email = state.session.user.email || 'your account';
       slot.hidden = false;
-      slot.innerHTML = '<p class="acct-k">Signed in</p>'
-        + '<p>Signed in as ' + escapeHtml(email) + '. Your history is saved to this account.</p>'
+      slot.innerHTML = '<p class="acct-k">Your free account</p>'
+        + '<p>Signed in as ' + escapeHtml(email) + (preview ? ' (sample account)' : '') + '. Your listening history and saved frequencies are kept with this account, so they follow you to your other devices.</p>'
         + '<p class="acct-msg" role="status"></p>'
         + '<button type="button" class="acct-quiet" id="acct-delete">Delete my account and history</button>';
       slot.querySelector('#acct-delete').addEventListener('click', function () { openSheet('acct-delsheet'); });
+      renderAccountState();
       return;
     }
+    renderAccountState();
     if (!state.enabled && !demo) { slot.hidden = true; slot.innerHTML = ''; return; }
     availableMethods().then(function (m) {
       if (state.session && state.session.user) return;
       if (!anyMethod(m)) { slot.hidden = true; slot.innerHTML = ''; return; }
       slot.hidden = false;
-      slot.innerHTML = '<p class="acct-k">Keep your listening with you</p>'
-        + '<p>A free account keeps your listening history and saved frequencies on this phone, your laptop and a new phone. Only you can see your history, and you can delete the account and everything in it at any time. You can keep using echo without an account.</p>'
+      slot.innerHTML = '<p class="acct-k">Free account · optional</p>'
+        + '<ul class="acct-benefits">'
+        + '<li>Your listening history on your phone, laptop and next phone</li>'
+        + '<li>Saved frequencies follow you</li>'
+        + '<li>Only you can see it. Delete it, and everything in it, any time</li>'
+        + '</ul>'
         + '<div class="acct-row">'
         + (m.google ? '<button type="button" class="acct-go" id="acct-google">Continue with Google</button>' : '')
         + (m.email ? '<button type="button" class="acct-quiet" id="acct-email">Continue with email</button><div class="auth-email-flow" id="acct-email-flow" hidden></div>' : '')
-        + '<p class="acct-msg" role="status" aria-live="polite"></p></div>';
+        + '<p class="acct-msg" role="status" aria-live="polite"></p></div>'
+        + '<p class="acct-fine">No account needed to listen. As a guest, your history stays on this device only.</p>';
       var g = slot.querySelector('#acct-google');
       var e = slot.querySelector('#acct-email');
       if (g) g.addEventListener('click', function () { google('profile'); });
       if (e) e.addEventListener('click', function () { e.hidden = true; emailFlow(slot.querySelector('#acct-email-flow'), 'profile'); });
     });
+  }
+
+  /* The profile says what kind of access this is, apart from the Founding Listener identity. */
+  function renderAccountState() {
+    var signed = signedInNow();
+    root.__echoAccountState = signed ? 'signed_in' : (hasStoredSession() ? 'signed_in' : 'guest');
+    var chip = document.getElementById('prof-state');
+    var t = document.getElementById('prof-state-t');
+    if (chip && t) {
+      chip.setAttribute('data-state', signed ? 'signed_in' : 'guest');
+      t.textContent = signed ? 'Signed in · history synced to your account' : 'Guest · history saved on this device only';
+    }
+    var out = document.querySelector('#signout .sname');
+    var del = document.querySelector('#delete-account .sname');
+    if (out) out.textContent = signed ? 'Sign out' : 'Leave guest mode';
+    if (del) del.textContent = signed ? 'Delete my account' : 'Erase my data';
+    var ot = document.getElementById('out-title');
+    var oc = document.getElementById('out-confirm');
+    if (ot && !signed) ot.textContent = 'Leave guest mode?';
+    if (oc && !signed) oc.textContent = 'Leave';
   }
 
   function redirectTo() { return location.origin + '/'; }
@@ -554,6 +588,7 @@
       }
     } catch (e) {}
     closeInvite(false);
+    renderAccountState();
   }
 
   /* Welcome screen: Google and email under "Begin listening", only when available. */
@@ -667,7 +702,14 @@
     } catch (e) {}
   }
 
+  function previewOnly() {
+    Array.prototype.forEach.call(document.querySelectorAll('.hpsheet.open'), function (el) { if (el.id) closeSheet(el.id); });
+    var toast = document.getElementById('echo-toast');
+    if (toast) { toast.textContent = 'Preview only. Nothing was changed.'; toast.hidden = false; setTimeout(function () { toast.hidden = true; }, 2400); }
+  }
+
   function accountSignOut() {
+    if (preview) { previewOnly(); return Promise.resolve(); }
     state.signingOut = true;
     state.applying = true;
     state.mergedFor = null;
@@ -688,6 +730,7 @@
   }
 
   function accountDelete() {
+    if (preview) { previewOnly(); return Promise.resolve(); }
     var id = uid();
     var token = state.session && state.session.access_token;
     state.signingOut = true;
@@ -766,6 +809,8 @@
 
   hookExistingButtons();
   if (hasStoredSession()) root.__echoAccountState = 'signed_in';
+  renderAccountState();
+  if (preview) startPreview();
   var profileBtn = document.getElementById('profile-open');
   if (profileBtn) profileBtn.addEventListener('click', function () { begin(false); });
   if (hasStoredSession() || authReturn()) begin(true);
@@ -777,6 +822,37 @@
       if (inviteAllowed()) { clearInterval(t); availableMethods().then(inviteWhenCalm); }
       else if (waited > 120) clearInterval(t);
     }, 1000);
+  }
+
+  /* ?preview=…: label the page, fake a signed-in account for "member", then open the right screen once the splash is gone. */
+  function startPreview() {
+    if (preview === 'member') {
+      state.session = { user: { email: 'sample.listener@example.com' } };
+      root.__echoAccountState = 'signed_in';
+    }
+    var dev = document.querySelector('.device') || document.body;
+    var flag = document.createElement('div');
+    flag.className = 'preview-flag';
+    flag.setAttribute('role', 'note');
+    flag.textContent = 'Preview · sample data · nothing is saved';
+    dev.appendChild(flag);
+    var hist = document.getElementById('hist-list');
+    if (hist && preview !== 'welcome') {
+      var note = document.createElement('p');
+      note.className = 'hist-sample';
+      note.textContent = 'Sample history for this preview';
+      hist.parentNode.insertBefore(note, hist);
+    }
+    renderAccountState();
+    if (preview !== 'guest' && preview !== 'member') return;
+    var tries = 0;
+    var t = setInterval(function () {
+      var sp = document.getElementById('splash');
+      if (sp && !sp.hidden && !sp.classList.contains('hide') && ++tries < 80) return;
+      clearInterval(t);
+      try { if (typeof showView === 'function') showView('profile'); } catch (e) {}
+      begin(false);
+    }, 150);
   }
 
   root.__echoAccount = { isSignedIn: signedInNow };

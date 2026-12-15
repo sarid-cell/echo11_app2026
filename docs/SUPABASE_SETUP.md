@@ -14,6 +14,17 @@ Before public sign-up: history persistence (Step H) must be finished and tested,
 
 To review the design on a preview without any sign-in: add `?auth_demo=1` (buttons, email code step, nothing is sent) or `?auth_demo=invite` (also opens the invite). Both are ignored on www.echo11.space.
 
+Preview links for design review (also ignored on www.echo11.space):
+
+| Link | Shows |
+|---|---|
+| `?preview=welcome` | The welcome screen with Continue with Google, even if this browser already entered the app |
+| `?preview=invite` | The one-time invitation after a session |
+| `?preview=guest` | The guest profile: account state, the free-account card, sample history |
+| `?preview=member` | A signed-in profile with a sample account and sample history |
+
+Add `&email=1` to also show the email option. In these links the page runs on in-memory storage seeded with sample data, so the history really stored on that device is not read or changed, no account is created, no email is sent, Supabase is not called and analytics stay off. Delete and sign-out only show "Preview only". Closing the tab ends the preview.
+
 The project to use:
 
 - URL: `https://nomtmlidkuhkllniaytu.supabase.co`
