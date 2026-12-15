@@ -22,6 +22,7 @@ Preview links for design review (also ignored on www.echo11.space):
 | `?preview=invite` | The one-time invitation after a session |
 | `?preview=guest` | The guest profile: account state, the free-account card, sample history |
 | `?preview=member` | A signed-in profile with a sample account and sample history |
+| `?preview=member&sync=pending` / `offline` / `failed` | The same profile in each sync state. Plain `?preview=member` shows the success state, labelled "(sample)". Outside a preview, "synced" appears only after every write and read in the last sync succeeded. |
 
 Add `&email=1` to also show the email option. In these links the page runs on in-memory storage seeded with sample data, so the history really stored on that device is not read or changed, no account is created, no email is sent, Supabase is not called and analytics stay off. Delete and sign-out only show "Preview only". Closing the tab ends the preview.
 

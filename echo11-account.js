@@ -219,7 +219,7 @@
         if (state.signingOut) return;
         state.session = session;
         if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session) { noteSignedIn(session); mergeThenPull(); }
-        if (event === 'SIGNED_OUT') { state.session = null; state.mergedFor = null; root.__echoAccountState = 'guest'; renderSlot(); }
+        if (event === 'SIGNED_OUT') { state.session = null; state.mergedFor = null; state.sync = null; root.__echoAccountState = 'guest'; renderSlot(); }
       });
       return state.client.auth.getSession().then(function (res) {
         if (state.signingOut) return state.client;
@@ -274,12 +274,19 @@
 
   function anyMethod(m) { return !!(m && (m.google || m.email)); }
 
+  /* supabase-js resolves with { error } instead of rejecting: turn that into a rejection,
+     so the profile only says "synced" after the server accepted every write. */
+  function check(res) {
+    if (res && res.error) throw res.error;
+    return res;
+  }
+
   function pushHistory() {
     var id = uid();
     if (!id || !state.client || state.signingOut) return Promise.resolve();
     var rows = historyToRows(readLocal('echo:history', []), id);
     if (!rows.length) return Promise.resolve();
-    return state.client.from('listening_history').upsert(rows, { onConflict: 'user_id,client_key' });
+    return state.client.from('listening_history').upsert(rows, { onConflict: 'user_id,client_key' }).then(check);
   }
 
   function pullHistory() {
@@ -289,7 +296,8 @@
       .order('listened_at', { ascending: false })
       .limit(50)
       .then(function (res) {
-        if (res.error || state.signingOut) return;
+        check(res);
+        if (state.signingOut) return;
         writeLocal('echo:history', rowsToHistory(res.data));
       });
   }
@@ -300,7 +308,8 @@
     var names = readLocal('echo:saved', []);
     if (!Array.isArray(names)) names = [];
     return state.client.from('bookmarks').select('name').then(function (res) {
-      if (res.error || state.signingOut) return;
+      check(res);
+      if (state.signingOut) return;
       var remote = (res.data || []).map(function (r) { return r.name; });
       var all = merge ? unionNames(names, remote) : names.slice();
       if (merge) writeLocal('echo:saved', all);
@@ -314,7 +323,7 @@
         }), { onConflict: 'user_id,name' }));
       }
       if (remove.length) jobs.push(state.client.from('bookmarks').delete().eq('user_id', id).in('name', remove));
-      return Promise.all(jobs);
+      return Promise.all(jobs).then(function (rs) { rs.forEach(check); });
     });
   }
 
@@ -331,10 +340,11 @@
         elapsed: Number(open.elapsed) || 0,
         session_seconds: Number(open.session) || 0,
         updated_at: new Date().toISOString()
-      }, { onConflict: 'user_id' });
+      }, { onConflict: 'user_id' }).then(check);
     }
-    if (!merge) return state.client.from('resume_state').delete().eq('user_id', id);
+    if (!merge) return state.client.from('resume_state').delete().eq('user_id', id).then(check);
     return state.client.from('resume_state').select('name,hz,category,elapsed,session_seconds').maybeSingle().then(function (res) {
+      check(res);
       if (state.signingOut || !res.data || !res.data.name) return;
       writeLocal('echo:open', {
         name: res.data.name,
@@ -351,19 +361,43 @@
     if (!id || state.signingOut) return Promise.resolve();
     var local = readLocal('echo:breathDays', null);
     if (!merge) {
-      if (!local || !local.last) return state.client.from('breath_streak').delete().eq('user_id', id);
+      if (!local || !local.last) return state.client.from('breath_streak').delete().eq('user_id', id).then(check);
       return state.client.from('breath_streak').upsert({
         user_id: id, days: local.n || 0, last_day: local.last, updated_at: new Date().toISOString()
-      }, { onConflict: 'user_id' });
+      }, { onConflict: 'user_id' }).then(check);
     }
     return state.client.from('breath_streak').select('days,last_day').maybeSingle().then(function (res) {
+      check(res);
       if (state.signingOut) return;
       var merged = mergeBreath(local, res.data);
       if (!merged) return;
       writeLocal('echo:breathDays', merged);
       return state.client.from('breath_streak').upsert({
         user_id: id, days: merged.n || 0, last_day: merged.last || null, updated_at: new Date().toISOString()
-      }, { onConflict: 'user_id' });
+      }, { onConflict: 'user_id' }).then(check);
+    });
+  }
+
+  /* Sync status shown in the profile: pending (signed in, nothing sent yet), syncing,
+     synced (every write and read in the last run succeeded), offline, failed. */
+  function offlineNow() { return typeof navigator !== 'undefined' && navigator.onLine === false; }
+
+  function setSync(status) {
+    state.sync = status;
+    if (status === 'synced') state.syncedAt = Date.now();
+    renderAccountState();
+    renderSyncLine();
+  }
+
+  function runSync(job) {
+    if (offlineNow()) { setSync('offline'); return Promise.reject(new Error('offline')); }
+    setSync('syncing');
+    return Promise.resolve().then(job).then(function () {
+      state.dirty = {};
+      setSync('synced');
+    }, function (err) {
+      setSync(offlineNow() ? 'offline' : 'failed');
+      throw err;
     });
   }
 
@@ -372,25 +406,53 @@
     if (!id || state.signingOut) return Promise.resolve();
     if (state.mergedFor === id) { renderSlot(); return Promise.resolve(); }
     state.mergedFor = id;
-    return Promise.all([pushHistory().then(pullHistory), syncSaved(true), syncResume(true), syncBreath(true)])
+    return runSync(function () {
+      return Promise.all([pushHistory().then(pullHistory), syncSaved(true), syncResume(true), syncBreath(true)]);
+    })
       .then(refreshUi)
-      .catch(function () { renderSlot(); });
+      .catch(function () { state.mergedFor = null; renderSlot(); });
+  }
+
+  /* Try again: the first merge if it never finished, else every change still waiting. */
+  function retrySync() {
+    if (!state.session || !state.client || state.signingOut) return;
+    if (!state.mergedFor) { mergeThenPull(); return; }
+    var keys = Object.keys(state.dirty || {});
+    if (!keys.length) keys = ['echo:history', 'echo:saved'];
+    runSync(function () { return Promise.all(keys.map(function (k) { return jobFor(k)(); })); })
+      .then(refreshUi).catch(function () {});
+  }
+
+  if (root.addEventListener) {
+    root.addEventListener('online', function () {
+      if (state.session && (state.sync === 'offline' || state.sync === 'failed')) retrySync();
+    });
+    root.addEventListener('offline', function () {
+      if (state.session && state.sync !== 'synced') setSync('offline');
+    });
+  }
+
+  function jobFor(key) {
+    return key === 'echo:history' ? function () { return pushHistory().then(pullHistory); }
+      : key === 'echo:saved' ? function () { return syncSaved(false); }
+      : key === 'echo:open' ? function () { return syncResume(false); }
+      : key === 'echo:breathDays' ? function () { return syncBreath(false); }
+      : null;
   }
 
   function schedule(key) {
+    state.dirty = state.dirty || {};
+    state.dirty[key] = 1;
     clearTimeout(state.timers[key]);
     state.timers[key] = setTimeout(function () {
       if (!state.session || !state.client || state.applying || state.signingOut) return;
-      var job = key === 'echo:history' ? function () { return pushHistory().then(pullHistory); }
-        : key === 'echo:saved' ? function () { return syncSaved(false); }
-        : key === 'echo:open' ? function () { return syncResume(false); }
-        : key === 'echo:breathDays' ? function () { return syncBreath(false); }
-        : null;
-      if (job) job().then(refreshUi).catch(function () {});
+      var job = jobFor(key);
+      if (job) runSync(job).then(refreshUi).catch(function () {});
     }, 400);
   }
 
   root.__echoOnStore = function (key) {
+    if (key === 'echo:saved') renderSavedSec();
     if (!state.session || state.applying || state.signingOut) return;
     if (key !== 'echo:history' && key !== 'echo:saved' && key !== 'echo:open' && key !== 'echo:breathDays') return;
     schedule(key);
@@ -407,36 +469,142 @@
     });
   }
 
+  /* The same Google button as the welcome screen and the invitation (white, Google "G"). */
+  function googleButton(id) {
+    var icon = document.querySelector('#auth-google .pic');
+    return '<button type="button" class="auth-provider google" id="' + id + '">' + (icon ? icon.outerHTML : '') + 'Continue with Google</button>';
+  }
+
+  var topSec = slot && slot.parentNode;   /* .prof-acct-sec, under the stats */
+
+  /* Profile → "Account & privacy": the last section. Built here (not in index.html) and the
+     existing Sign out / Delete rows are moved into it, so the shared profile markup stays as is. */
+  function privacySection() {
+    var sec = document.getElementById('acct-privacy');
+    if (sec) return sec;
+    var view = document.getElementById('view-profile');
+    var sign = document.getElementById('signout');
+    var del = document.getElementById('delete-account');
+    if (!view || !sign || !del) return null;
+    var last = view.querySelector('.prof-sec.last');
+    if (last) last.classList.remove('last');
+    sec = document.createElement('div');
+    sec.className = 'prof-sec last prof-privacy';
+    sec.id = 'acct-privacy';
+    sec.innerHTML = '<div class="sec-head"><span class="seclabel">Account &amp; privacy</span></div>'
+      + '<div class="slist">'
+      + '<button type="button" class="srow" id="analytics-row" role="switch" aria-checked="false">'
+      + '<span class="sic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg></span>'
+      + '<span class="sname">Optional analytics<small id="analytics-sub">Google Analytics · off</small></span>'
+      + '<span class="sw" aria-hidden="true"><i></i></span></button>'
+      + '</div>';
+    view.appendChild(sec);
+    var list = sec.querySelector('.slist');
+    list.appendChild(sign);
+    list.appendChild(del);
+    var row = sec.querySelector('#analytics-row');
+    row.addEventListener('click', function () {
+      if (!root.echoConsent) return;
+      root.echoConsent.set(root.echoConsent.get() === 'granted' ? 'denied' : 'granted');
+      renderAnalyticsRow();
+    });
+    document.addEventListener('echo:consent', renderAnalyticsRow);
+    renderAnalyticsRow();
+    return sec;
+  }
+
+  function renderAnalyticsRow() {
+    var row = document.getElementById('analytics-row');
+    if (!row) return;
+    var on = !!(root.echoConsent && root.echoConsent.get() === 'granted');
+    row.setAttribute('aria-checked', on ? 'true' : 'false');
+    var sub = document.getElementById('analytics-sub');
+    if (sub) sub.textContent = 'Google Analytics · ' + (on ? 'on' : 'off');
+  }
+
+  /* Saved frequencies, right under the history (read from this device's list). */
+  function renderSavedSec() {
+    var view = document.getElementById('view-profile');
+    var hist = document.getElementById('hist-list');
+    if (!view || !hist) return;
+    var sec = document.getElementById('prof-saved');
+    if (!sec) {
+      sec = document.createElement('div');
+      sec.className = 'prof-sec';
+      sec.id = 'prof-saved';
+      var histSec = hist.closest ? hist.closest('.prof-sec') : hist.parentNode;
+      histSec.parentNode.insertBefore(sec, histSec.nextSibling);
+    }
+    var names = readLocal('echo:saved', []);
+    if (!Array.isArray(names)) names = [];
+    sec.innerHTML = '<div class="sec-head"><span class="seclabel">Saved frequencies</span></div>'
+      + (names.length
+        ? '<div class="saved-chips">' + names.slice(0, 12).map(function (n) { return '<span class="saved-chip">' + escapeHtml(n) + '</span>'; }).join('') + '</div>'
+        : '<p class="saved-empty">Nothing saved yet. Tap the bookmark on any frequency to keep it here.</p>')
+      + '<button type="button" class="saved-open" id="saved-open">Open the library</button>';
+    sec.querySelector('#saved-open').addEventListener('click', function () {
+      try { if (typeof showView === 'function') showView('library'); } catch (e) {}
+    });
+  }
+
+  function syncText() {
+    switch (state.sync) {
+      case 'synced': return 'Synced with your account';
+      case 'syncing': return 'Syncing…';
+      case 'offline': return 'Offline · changes are kept on this device and sync when you are back online';
+      case 'failed': return 'Sync did not finish · your history is still on this device';
+      default: return 'Waiting to sync';
+    }
+  }
+
+  function renderSyncLine() {
+    var line = slot && slot.querySelector('.acct-sync');
+    if (!line) return;
+    line.setAttribute('data-sync', state.sync || 'pending');
+    line.querySelector('.acct-sync-t').textContent = syncText() + (preview && state.sync === 'synced' ? ' (sample)' : '');
+    var retry = slot.querySelector('#acct-retry');
+    if (retry) retry.hidden = !(state.sync === 'failed' || state.sync === 'offline');
+  }
+
   function renderSlot() {
     if (!slot) return;
+    var priv = privacySection();
     if (state.session && state.session.user) {
       var email = state.session.user.email || 'your account';
+      /* signed in: the account card lives in "Account & privacy" at the bottom */
+      if (priv && slot.parentNode !== priv) priv.insertBefore(slot, priv.querySelector('.slist'));
       slot.hidden = false;
+      slot.className = 'acct acct-member';
       slot.innerHTML = '<p class="acct-k">Your free account</p>'
-        + '<p>Signed in as ' + escapeHtml(email) + (preview ? ' (sample account)' : '') + '. Your listening history and saved frequencies are kept with this account, so they follow you to your other devices.</p>'
-        + '<p class="acct-msg" role="status"></p>'
-        + '<button type="button" class="acct-quiet" id="acct-delete">Delete my account and history</button>';
-      slot.querySelector('#acct-delete').addEventListener('click', function () { openSheet('acct-delsheet'); });
+        + '<p class="acct-who">Signed in as <b>' + escapeHtml(email) + '</b>' + (preview ? ' (sample account)' : '') + '</p>'
+        + '<p class="acct-sync" role="status" aria-live="polite"><span class="ps-dot" aria-hidden="true"></span><span class="acct-sync-t"></span></p>'
+        + '<button type="button" class="acct-quiet" id="acct-retry" hidden>Try again</button>'
+        + '<p class="acct-msg" role="status"></p>';
+      slot.querySelector('#acct-retry').addEventListener('click', function () {
+        if (preview) { previewOnly(); return; }
+        retrySync();
+      });
+      renderSyncLine();
       renderAccountState();
+      renderSavedSec();
       return;
     }
+    if (topSec && slot.parentNode !== topSec) topSec.appendChild(slot);
+    slot.className = 'acct';
     renderAccountState();
+    renderSavedSec();
     if (!state.enabled && !demo) { slot.hidden = true; slot.innerHTML = ''; return; }
     availableMethods().then(function (m) {
       if (state.session && state.session.user) return;
       if (!anyMethod(m)) { slot.hidden = true; slot.innerHTML = ''; return; }
       slot.hidden = false;
       slot.innerHTML = '<p class="acct-k">Free account · optional</p>'
-        + '<ul class="acct-benefits">'
-        + '<li>Your listening history on your phone, laptop and next phone</li>'
-        + '<li>Saved frequencies follow you</li>'
-        + '<li>Only you can see it. Delete it, and everything in it, any time</li>'
-        + '</ul>'
+        + '<p class="acct-lead">Keep your listening history and saved frequencies across your devices.</p>'
         + '<div class="acct-row">'
-        + (m.google ? '<button type="button" class="acct-go" id="acct-google">Continue with Google</button>' : '')
-        + (m.email ? '<button type="button" class="acct-quiet" id="acct-email">Continue with email</button><div class="auth-email-flow" id="acct-email-flow" hidden></div>' : '')
+        + (m.google ? googleButton('acct-google') : '')
+        + (m.email ? '<button type="button" class="auth-provider email" id="acct-email">Continue with email</button><div class="auth-email-flow" id="acct-email-flow" hidden></div>' : '')
         + '<p class="acct-msg" role="status" aria-live="polite"></p></div>'
-        + '<p class="acct-fine">No account needed to listen. As a guest, your history stays on this device only.</p>';
+        + '<p class="acct-fine">No account needed to listen.</p>';
       var g = slot.querySelector('#acct-google');
       var e = slot.querySelector('#acct-email');
       if (g) g.addEventListener('click', function () { google('profile'); });
@@ -444,15 +612,31 @@
     });
   }
 
-  /* The profile says what kind of access this is, apart from the Founding Listener identity. */
+  /* Profile header: who this is and what kind of access it is. One "Founding" label (the pill), no repeats. */
   function renderAccountState() {
     var signed = signedInNow();
-    root.__echoAccountState = signed ? 'signed_in' : (hasStoredSession() ? 'signed_in' : 'guest');
+    var stored = !signed && hasStoredSession();
+    root.__echoAccountState = signed || stored ? 'signed_in' : 'guest';
+    var name = document.querySelector('#view-profile .prof-id h2');
+    if (name) {
+      var meta = signed && state.session.user.user_metadata || {};
+      var first = String(meta.given_name || meta.full_name || meta.name || '').trim().split(/\s+/)[0];
+      name.textContent = signed || stored ? (first || (preview ? 'Sample listener' : 'Listener')) : 'Guest listener';
+    }
+    var pf = document.getElementById('prof-founder');
+    if (pf) pf.textContent = 'Since 2026';
     var chip = document.getElementById('prof-state');
     var t = document.getElementById('prof-state-t');
     if (chip && t) {
-      chip.setAttribute('data-state', signed ? 'signed_in' : 'guest');
-      t.textContent = signed ? 'Signed in · history synced to your account' : 'Guest · history saved on this device only';
+      var sync = signed || stored ? (state.sync || 'pending') : '';
+      chip.setAttribute('data-state', signed || stored ? 'signed_in' : 'guest');
+      if (sync) chip.setAttribute('data-sync', sync); else chip.removeAttribute('data-sync');
+      t.textContent = !(signed || stored) ? 'Guest · history kept in this browser'
+        : sync === 'synced' ? 'Signed in · synced' + (preview ? ' (sample)' : '')
+        : sync === 'syncing' ? 'Signed in · syncing…'
+        : sync === 'offline' ? 'Signed in · offline, will sync later'
+        : sync === 'failed' ? 'Signed in · sync did not finish'
+        : 'Signed in · waiting to sync';
     }
     var out = document.querySelector('#signout .sname');
     var del = document.querySelector('#delete-account .sname');
@@ -576,6 +760,7 @@
      and leave the welcome screen if it is still up. */
   function noteSignedIn(session) {
     root.__echoAccountState = 'signed_in';
+    if (!state.sync) state.sync = 'pending';
     var intent = readLocal(INTENT_KEY, null);
     if (intent && intent.t && Date.now() - intent.t < 3600000) {
       try { localStorage.removeItem(INTENT_KEY); } catch (e) {}
@@ -714,6 +899,7 @@
     state.applying = true;
     state.mergedFor = null;
     state.session = null;
+    state.sync = null;
     try { if (typeof window.__echoStopPlayer === 'function') window.__echoStopPlayer(); } catch (e) {}
     try { if (typeof clearListeningData === 'function') clearListeningData(); } catch (e) {}
     var out = state.client
@@ -810,6 +996,8 @@
   hookExistingButtons();
   if (hasStoredSession()) root.__echoAccountState = 'signed_in';
   renderAccountState();
+  privacySection();
+  renderSavedSec();
   if (preview) startPreview();
   var profileBtn = document.getElementById('profile-open');
   if (profileBtn) profileBtn.addEventListener('click', function () { begin(false); });
@@ -819,7 +1007,8 @@
     var waited = 0;
     var t = setInterval(function () {
       waited++;
-      if (inviteAllowed()) { clearInterval(t); availableMethods().then(inviteWhenCalm); }
+      var sp = document.getElementById('splash');
+      if (inviteAllowed() && !(sp && !sp.hidden)) { clearInterval(t); availableMethods().then(inviteWhenCalm); }
       else if (waited > 120) clearInterval(t);
     }, 1000);
   }
@@ -829,6 +1018,9 @@
     if (preview === 'member') {
       state.session = { user: { email: 'sample.listener@example.com' } };
       root.__echoAccountState = 'signed_in';
+      var q = '';
+      try { q = new URLSearchParams(location.search).get('sync') || ''; } catch (e) {}
+      state.sync = /^(pending|syncing|offline|failed)$/.test(q) ? q : 'synced';
     }
     var dev = document.querySelector('.device') || document.body;
     var flag = document.createElement('div');
@@ -848,7 +1040,8 @@
     var tries = 0;
     var t = setInterval(function () {
       var sp = document.getElementById('splash');
-      if (sp && !sp.hidden && !sp.classList.contains('hide') && ++tries < 80) return;
+      /* wait until the splash has finished fading (hidden), not just started: otherwise its logo ghosts through the profile cards */
+      if (sp && !sp.hidden && ++tries < 100) return;
       clearInterval(t);
       try { if (typeof showView === 'function') showView('profile'); } catch (e) {}
       begin(false);

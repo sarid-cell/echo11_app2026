@@ -54,7 +54,7 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/geist-mono@5.2.5/index.min.css" />
 </noscript>
 <link rel="stylesheet" href="echo11-app.css?v=ef471577" />
-<link rel="stylesheet" href="echo11-web.css?v=12d48ba4" />
+<link rel="stylesheet" href="echo11-web.css?v=773ba3cc" />
 <!-- Bonus book (Founding Pass) — bundled as a blob for standalone export -->
 <meta name="ext-resource-dependency" content="media/echo-volume-one.pdf" data-resource-id="book" />
 <script type="application/ld+json">
@@ -259,9 +259,9 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
       <div class="prof-head">
         <span class="prof-av"><img src="img/astro-profile.webp?v=c2db63b9" alt="" width="128" height="170" loading="lazy" decoding="async" /></span>
         <div class="prof-id">
-          <h2>Founding Listener</h2>
-          <div class="pmeta"><span class="pro-pill" id="pro-pill">Founding Beta</span> <span id="prof-founder">Founding Listener Nº 011 · since 2026</span></div>
-          <p class="prof-state" id="prof-state" data-state="guest"><span class="ps-dot" aria-hidden="true"></span><span id="prof-state-t">Guest · history saved on this device only</span></p>
+          <h2>Guest listener</h2>
+          <div class="pmeta"><span class="pro-pill" id="pro-pill">Founding Beta</span> <span id="prof-founder">Since 2026</span></div>
+          <p class="prof-state" id="prof-state" data-state="guest"><span class="ps-dot" aria-hidden="true"></span><span id="prof-state-t">Guest · history kept in this browser</span></p>
         </div>
       </div>
 
@@ -272,13 +272,13 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
       </div>
 
       <div class="prof-sec">
-        <div class="sec-head"><span class="seclabel">Your listening pattern</span></div>
-        <div class="ai" id="ai-panel"></div>
+        <div class="sec-head"><span class="seclabel">Listening history</span></div>
+        <div class="hist" id="hist-list"></div>
       </div>
 
       <div class="prof-sec">
-        <div class="sec-head"><span class="seclabel">Listening history</span></div>
-        <div class="hist" id="hist-list"></div>
+        <div class="sec-head"><span class="seclabel">Your listening pattern</span></div>
+        <div class="ai" id="ai-panel"></div>
       </div>
 
       <div class="prof-sec" id="book-sec" hidden>
@@ -305,8 +305,8 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
       <div class="prof-sec">
         <div class="sub" id="membership">
           <span class="sub-k">Early access</span>
-          <h3 id="sub-h">Founding beta</h3>
-          <p id="sub-p">All 22 frequencies, the full gallery and your listening pattern — everything is open during early access.</p>
+          <h3 id="sub-h">Everything is open</h3>
+          <p id="sub-p">All 22 frequencies, the full gallery and your listening pattern, free during early access.</p>
           <button class="hp-btn sub-cta" id="sub-cta" type="button" hidden>See the Founding Pass</button>
           <p class="legal">Your listening shapes what echo becomes — and founding listeners hear what comes next, first.
             <span class="lk">
@@ -715,8 +715,8 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
     <div class="hpsheet" id="invite-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="invite-sheet-title">
       <div class="hp-scrim" id="invite-scrim"></div>
       <div class="hp-card">
-        <h2 class="hp-title" id="invite-sheet-title" tabindex="-1">Keep this session?</h2>
-        <p class="hp-body">A free account keeps your listening history and saved frequencies on every device. It is optional. You can keep listening as a guest.</p>
+        <h2 class="hp-title" id="invite-sheet-title" tabindex="-1">Your echo, on every device.</h2>
+        <p class="hp-body">An optional free account keeps your listening history and saved frequencies across your devices. Choosing <b>Not now</b> deletes nothing: your history stays on this device and you keep listening as a guest.</p>
         <div class="auth-acct invite-acct">
           <button type="button" class="auth-provider google" id="invite-google" hidden><svg class="pic" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Continue with Google</button>
           <button type="button" class="auth-provider email" id="invite-email" hidden><svg class="pic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg>Continue with email</button>
@@ -805,9 +805,9 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
     button.wdl{padding:0;cursor:pointer;font:inherit;}
     </style>
 
-    <!-- ░░ ANALYTICS CONSENT · compact glass card above the tab bar and the mini player; stands aside while the full player is open ░░ -->
+    <!-- ░░ ANALYTICS CONSENT · compact glass card above the tab bar; moves under the header while the mini player is up (no three-layer stack at the bottom); stands aside while the full player is open. Change it later in Profile → Account & privacy. ░░ -->
     <div class="consentbar" id="consentbar" role="dialog" aria-live="polite" aria-label="Analytics consent" hidden>
-      <p>Allow anonymous analytics? They count which frequencies get played, not who played them. <a href="legal/privacy.html" target="_blank" rel="noopener">Privacy</a></p>
+      <p><b>Allow optional analytics?</b> We use Google Analytics to understand how the app is used and improve your experience. <a href="legal/privacy.html" target="_blank" rel="noopener">Privacy</a></p>
       <div class="cb-row">
         <button type="button" class="cb-btn cb-no" id="consent-no">Decline</button>
         <button type="button" class="cb-btn cb-yes" id="consent-yes">Accept</button>
@@ -816,27 +816,28 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
     <style>
     .consentbar{position:absolute;left:14px;right:14px;bottom:var(--consent-b,calc(100px + env(safe-area-inset-bottom)));z-index:75;max-width:520px;margin:0 auto;
       background:rgba(255,255,255,.88);backdrop-filter:blur(32px) saturate(1.7);-webkit-backdrop-filter:blur(32px) saturate(1.7);
-      color:var(--ink);border:1px solid var(--glass-hair);border-radius:20px;padding:10px 10px 10px 14px;
+      color:var(--ink);border:1px solid var(--glass-hair);border-radius:18px;padding:9px 9px 9px 14px;
       box-shadow:0 18px 40px -16px rgba(22,22,22,.34),inset 0 1px 0 rgba(255,255,255,.9);
-      display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;transition:opacity .25s;}
+      display:flex;align-items:center;gap:12px;transition:opacity .25s;}
+    .consentbar.cb-top{bottom:auto;top:var(--consent-t,calc(64px + env(safe-area-inset-top)));}
     .consentbar[hidden]{display:none;}
     .consentbar.cb-aside{opacity:0;visibility:hidden;pointer-events:none;}
-    .consentbar p{flex:1 1 200px;margin:0;font-size:12.5px;line-height:1.4;color:var(--ink-2,var(--ink));text-wrap:pretty;}
+    .consentbar p{flex:1 1 auto;min-width:0;margin:0;font-size:12.5px;line-height:1.38;color:var(--ink-2,var(--ink));text-wrap:pretty;}
+    .consentbar p b{font-weight:600;color:var(--ink);}
     .consentbar a{color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:2px;}
-    .consentbar .cb-row{flex:0 1 auto;display:flex;gap:8px;margin-left:auto;}
-    .consentbar .cb-btn{min-width:88px;height:40px;padding:0 16px;border-radius:99px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;}
-    .consentbar .cb-no{background:rgba(255,255,255,.55);border:1px solid var(--line);color:var(--ink);}
-    .consentbar .cb-yes{background:var(--ink);border:1px solid var(--ink);color:#fff;}
+    /* Accept and Decline: same size, same style, same weight — neither is the "easy" button */
+    .consentbar .cb-row{flex:0 0 auto;display:flex;flex-direction:column;gap:6px;}
+    .consentbar .cb-btn{min-width:86px;height:38px;padding:0 14px;border-radius:99px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;
+      background:rgba(255,255,255,.6);border:1px solid rgba(22,22,22,.32);color:var(--ink);}
+    .consentbar .cb-btn:active{transform:scale(.97);}
     .consentbar .cb-btn:focus-visible,.consentbar a:focus-visible{outline:2px solid var(--azure);outline-offset:2px;}
     .device[data-atmos="obsidian"] .consentbar{background:rgba(28,28,30,.86);}
-    .device[data-atmos="obsidian"] .consentbar .cb-no{background:rgba(255,255,255,.06);}
-    .device[data-atmos="obsidian"] .consentbar .cb-yes{background:var(--ink);color:#111;}
-    @media (max-width:360px){.consentbar .cb-row{flex:1 1 100%;}.consentbar .cb-btn{flex:1;}}
+    .device[data-atmos="obsidian"] .consentbar .cb-btn{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.34);}
     </style>
     <!-- Bottom chrome: measures the tab bar, mini player and consent card, then sets --chrome-pad (room left at the end
          of every screen) and --consent-b (where the consent card sits). Keeps the last items of each screen reachable. -->
-    <script>!function(){var dev=document.querySelector(".device");if(dev&&window.getComputedStyle){var tab=dev.querySelector(".tabbar"),mini=document.getElementById("miniplayer"),cb=document.getElementById("consentbar"),pl=document.getElementById("player"),au=document.getElementById("auth"),raf=0;function shown(e){if(!e||e.hidden)return!1;var c=getComputedStyle(e);return"none"!==c.display&&"hidden"!==c.visibility&&e.offsetHeight>0}function run(){raf=0;var b=dev.getBoundingClientRect().bottom,top=b,base=b;shown(tab)&&(top=base=Math.min(top,tab.getBoundingClientRect().top)),shown(mini)&&(top=base=Math.min(top,mini.getBoundingClientRect().top-(mini.classList.contains("show")?0:10)));var aside=!!(pl&&!pl.hidden)||!!(au&&!au.hidden);if(cb){cb.classList.toggle("cb-aside",aside),dev.style.setProperty("--consent-b",Math.max(16,Math.round(b-base+8))+"px");shown(cb)&&!aside&&(top=Math.min(top,cb.getBoundingClientRect().top))}dev.style.setProperty("--chrome-pad",Math.max(40,Math.round(b-top+24))+"px")}function req(){raf||(raf=requestAnimationFrame(run))}var mo=new MutationObserver(req);[tab,mini,cb,pl,au].forEach((function(e){e&&mo.observe(e,{attributes:!0,attributeFilter:["hidden","class"]})})),window.ResizeObserver&&(function(){var ro=new ResizeObserver(req);[dev,tab,mini,cb].forEach((function(e){e&&ro.observe(e)}))})(),addEventListener("resize",req),addEventListener("orientationchange",req),document.addEventListener("click",(function(){req(),setTimeout(req,450)}),!0),dev.addEventListener("transitionend",req),req(),setTimeout(req,400),setTimeout(req,1600)}}();</script>
-    <script>!function(){var bar=document.getElementById("consentbar");if(bar){var v=null;try{v=localStorage.getItem("echo11_consent")}catch(e){}"granted"!==v&&"denied"!==v&&(bar.hidden=!1,document.getElementById("consent-yes").addEventListener("click",(function(){set("granted")})),document.getElementById("consent-no").addEventListener("click",(function(){set("denied")})))}function set(val){try{localStorage.setItem("echo11_consent",val)}catch(e){}"granted"===val&&"function"==typeof gtag&&(gtag("consent","update",{analytics_storage:"granted"}),gtag("event","page_view")),bar.hidden=!0}}();</script>
+    <script>!function(){var dev=document.querySelector(".device");if(dev&&window.getComputedStyle){var tab=dev.querySelector(".tabbar"),mini=document.getElementById("miniplayer"),cb=document.getElementById("consentbar"),pl=document.getElementById("player"),au=document.getElementById("auth"),raf=0;function shown(e){if(!e||e.hidden)return!1;var c=getComputedStyle(e);return"none"!==c.display&&"hidden"!==c.visibility&&e.offsetHeight>0}function run(){raf=0;var b=dev.getBoundingClientRect().bottom,top=b,base=b;shown(tab)&&(top=base=Math.min(top,tab.getBoundingClientRect().top)),shown(mini)&&(top=base=Math.min(top,mini.getBoundingClientRect().top-(mini.classList.contains("show")?0:10)));var aside=!!(pl&&!pl.hidden)||!!(au&&!au.hidden),up=shown(mini);if(cb){cb.classList.toggle("cb-aside",aside),cb.classList.toggle("cb-top",up);var hd=dev.querySelector(".appheader"),dt=dev.getBoundingClientRect().top;hd&&dev.style.setProperty("--consent-t",Math.max(8,Math.round(hd.getBoundingClientRect().bottom-dt+6))+"px"),dev.style.setProperty("--consent-b",Math.max(16,Math.round(b-base+8))+"px");shown(cb)&&!aside&&!up&&(top=Math.min(top,cb.getBoundingClientRect().top))}dev.style.setProperty("--chrome-pad",Math.max(40,Math.round(b-top+24))+"px")}function req(){raf||(raf=requestAnimationFrame(run))}var mo=new MutationObserver(req);[tab,mini,cb,pl,au].forEach((function(e){e&&mo.observe(e,{attributes:!0,attributeFilter:["hidden","class"]})})),window.ResizeObserver&&(function(){var ro=new ResizeObserver(req);[dev,tab,mini,cb].forEach((function(e){e&&ro.observe(e)}))})(),addEventListener("resize",req),addEventListener("orientationchange",req),document.addEventListener("click",(function(){req(),setTimeout(req,450)}),!0),dev.addEventListener("transitionend",req),req(),setTimeout(req,400),setTimeout(req,1600)}}();</script>
+    <script>!function(){var bar=document.getElementById("consentbar");if(bar){var v=null;try{v=localStorage.getItem("echo11_consent")}catch(e){}document.getElementById("consent-yes").addEventListener("click",(function(){set("granted")})),document.getElementById("consent-no").addEventListener("click",(function(){set("denied")})),"granted"!==v&&"denied"!==v&&(bar.hidden=!1),window.echoConsent={get:get,set:set}}function get(){try{return localStorage.getItem("echo11_consent")}catch(e){return null}}function clearGa(){var parts=location.hostname.split("."),doms=[""];for(var i=0;i<parts.length-1;i++)doms.push(";domain=."+parts.slice(i).join("."));document.cookie.split(";").forEach((function(c){var n=c.split("=")[0].trim();(/^_ga(_|$)/.test(n)||"_gid"===n)&&doms.forEach((function(d){document.cookie=n+"=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/"+d}))}))}function set(val){var was=get();try{localStorage.setItem("echo11_consent",val)}catch(e){}"function"==typeof gtag&&("granted"===val?(gtag("consent","update",{analytics_storage:"granted"}),"granted"!==was&&gtag("event","page_view")):gtag("consent","update",{analytics_storage:"denied"})),"denied"===val&&clearGa(),bar.hidden=!0;try{document.dispatchEvent(new CustomEvent("echo:consent",{detail:val}))}catch(e){}}}();</script>
 
     <!-- ░░ AUTH / ONBOARDING — sign-in gate ░░ -->
     <div class="auth" id="auth" hidden aria-label="Sign in to echo.||">
@@ -859,7 +860,7 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
       <div class="auth-inner">
         <div class="auth-head">
           <span class="auth-kick"><span class="ln" aria-hidden="true"></span>Binaural frequencies</span>
-          <h1 class="auth-title">Twenty minutes<br />to tune in.</h1>
+          <h1 class="auth-title">Find your<br />frequency.</h1>
           <p class="auth-sub">22 frequencies for calm, focus and rest.</p>
         </div>
 
@@ -871,7 +872,7 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
             <button type="button" class="auth-provider email" id="auth-email" hidden><svg class="pic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg>Continue with email</button>
             <div class="auth-email-flow" id="auth-email-flow" hidden></div>
             <p class="auth-msg" id="auth-msg" role="status" aria-live="polite"></p>
-            <p class="auth-note">Free and optional. An account keeps your listening history and saved frequencies on all your devices.</p>
+            <p class="auth-note">No account required. Create a free account to keep your listening history and saved frequencies across devices.</p>
           </div>
         </div>
 
@@ -1054,6 +1055,6 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
     </g>
   </svg>
 </template>
-<script src="echo11-account.js?v=4427d587"></script>
+<script src="echo11-account.js?v=8f6bf11a"></script>
 </body>
 </html>
