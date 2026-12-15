@@ -753,6 +753,17 @@
     }).catch(function () { if (slot) slot.hidden = true; });
   }
 
+  /* "Erase my data" and sign-out also clear the last-listen date the analytics use. */
+  if (typeof root.clearListeningData === 'function' && !root.clearListeningData.__echoWrapped) {
+    var clearBase = root.clearListeningData;
+    root.clearListeningData = function () {
+      var r = clearBase.apply(this, arguments);
+      try { localStorage.removeItem('echo:lastListen'); } catch (e) {}
+      return r;
+    };
+    root.clearListeningData.__echoWrapped = true;
+  }
+
   hookExistingButtons();
   if (hasStoredSession()) root.__echoAccountState = 'signed_in';
   var profileBtn = document.getElementById('profile-open');
