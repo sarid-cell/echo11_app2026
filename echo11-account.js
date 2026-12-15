@@ -22,51 +22,29 @@
 (function (root) {
   var LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 
-  function clientKey(row) {
-    return String(row && row.ts != null ? row.ts : '') + '|' + String(row && row.name || '');
-  }
-
   function parseJson(raw, fallback) {
     try { var v = JSON.parse(raw); return v == null ? fallback : v; } catch (e) { return fallback; }
   }
 
-  function historyToRows(list, userId) {
-    if (!Array.isArray(list)) return [];
-    var seen = {};
-    var rows = [];
-    list.forEach(function (row) {
-      if (!row || !row.name || row.ts == null) return;
-      var key = clientKey(row);
-      if (seen[key]) return;
-      seen[key] = 1;
-      var ts = new Date(row.ts);
-      if (isNaN(ts.getTime())) return;
-      rows.push({
-        user_id: userId,
-        client_key: key,
-        name: String(row.name).slice(0, 80),
-        hz: row.hz ? String(row.hz).slice(0, 40) : null,
-        category: row.cat ? String(row.cat).slice(0, 40) : null,
-        minutes: parseInt(row.min, 10) || 0,
-        listened_at: ts.toISOString(),
-        feel: row.feel ? String(row.feel).slice(0, 40) : null
-      });
+  /* Saved frequencies across devices: each name keeps its last change (saved or removed, and
+     when). The newer change wins, so a frequency removed on one device stays removed. */
+  function mergeSaved(log, remote, order) {
+    var by = {};
+    Object.keys(log || {}).forEach(function (n) {
+      var l = log[n];
+      if (l) by[n] = { on: !!l.on, t: +l.t || 0 };
     });
-    return rows;
-  }
-
-  function rowsToHistory(rows) {
-    return (rows || []).map(function (row) {
-      return {
-        name: row.name,
-        hz: row.hz || '',
-        cat: row.category || 'binaural',
-        min: row.minutes || 0,
-        ts: new Date(row.listened_at).getTime(),
-        feel: row.feel || null
-      };
-    }).filter(function (row) { return row.name && !isNaN(row.ts); })
-      .sort(function (a, b) { return b.ts - a.ts; });
+    (remote || []).forEach(function (r) {
+      if (!r || !r.name) return;
+      var t = Date.parse(r.updated_at || '') || 0;
+      var on = !r.deleted_at;
+      var l = by[r.name];
+      if (!l || t > l.t || (t === l.t && on && !l.on)) by[r.name] = { on: on, t: t };
+    });
+    var names = [];
+    (order || []).forEach(function (n) { if (by[n] && by[n].on && names.indexOf(n) < 0) names.push(n); });
+    Object.keys(by).forEach(function (n) { if (by[n].on && names.indexOf(n) < 0) names.push(n); });
+    return { names: names, log: by };
   }
 
   function unionNames(a, b) {
@@ -109,7 +87,7 @@
   }
 
   if (typeof module !== 'undefined' && module.exports && typeof document === 'undefined') {
-    module.exports = { clientKey: clientKey, historyToRows: historyToRows, rowsToHistory: rowsToHistory, unionNames: unionNames, mergeBreath: mergeBreath, pickMethods: pickMethods, isNewUser: isNewUser };
+    module.exports = { mergeSaved: mergeSaved, unionNames: unionNames, mergeBreath: mergeBreath, pickMethods: pickMethods, isNewUser: isNewUser };
     return;
   }
 
@@ -219,7 +197,15 @@
         if (state.signingOut) return;
         state.session = session;
         if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session) { noteSignedIn(session); mergeThenPull(); }
-        if (event === 'SIGNED_OUT') { state.session = null; state.mergedFor = null; state.sync = null; root.__echoAccountState = 'guest'; renderSlot(); }
+        if (event === 'SIGNED_OUT') {
+          /* signed out somewhere else, or the sign-in expired: that account's unsent sessions are
+             kept apart on this device and leave the screen; guest listening stays */
+          var was = state.lastUid;
+          state.session = null; state.mergedFor = null; state.sync = null; state.lastUid = null;
+          root.__echoAccountState = 'guest';
+          if (was && H()) { quiet(function () { H().park(was); H().dropOwner(was); }); refreshUi(); }
+          renderSlot();
+        }
       });
       return state.client.auth.getSession().then(function (res) {
         if (state.signingOut) return state.client;
@@ -281,49 +267,92 @@
     return res;
   }
 
-  function pushHistory() {
-    var id = uid();
-    if (!id || !state.client || state.signingOut) return Promise.resolve();
-    var rows = historyToRows(readLocal('echo:history', []), id);
-    if (!rows.length) return Promise.resolve();
-    return state.client.from('listening_history').upsert(rows, { onConflict: 'user_id,client_key' }).then(check);
+  function H() { return root.EchoHistory || null; }
+
+  /* Writes that come from the account itself must not schedule another upload. */
+  function quiet(fn) {
+    state.applying = true;
+    try { return fn(); } finally { state.applying = false; }
   }
 
+  /* Upload every entry the account has not accepted yet. The row key is the entry id, so a
+     retry or a second device sends the same row again instead of a new one. */
+  function pushHistory() {
+    var id = uid();
+    var h = H();
+    if (!id || !state.client || state.signingOut || !h) return Promise.resolve();
+    var box = h.outbox(id);
+    if (!box.length) return Promise.resolve();
+    var chunks = [];
+    for (var i = 0; i < box.length; i += 200) chunks.push(box.slice(i, i + 200));
+    return chunks.reduce(function (p, part) {
+      return p.then(function () {
+        if (state.signingOut) return;
+        var snap = part.map(function (e) { return { id: e.id, upd: e.upd }; });
+        return state.client.from('listening_history')
+          .upsert(part.map(function (e) { return h.toRow(e, id); }), { onConflict: 'user_id,client_key' })
+          .then(check)
+          .then(function () { if (!state.signingOut) quiet(function () { h.ack(snap); }); });
+      });
+    }, Promise.resolve());
+  }
+
+  /* The newest 500 rows join the device list by id. Nothing on the device is replaced unless
+     the account already has it. Mood is not a column: it never leaves the device. */
   function pullHistory() {
-    if (state.signingOut) return Promise.resolve();
+    var id = uid();
+    var h = H();
+    if (!id || !state.client || state.signingOut || !h) return Promise.resolve();
     return state.client.from('listening_history')
-      .select('name,hz,category,minutes,listened_at,feel,client_key')
+      .select('client_key,name,hz,category,minutes,listened_seconds,planned_seconds,status,listened_at,ended_at', { count: 'exact' })
       .order('listened_at', { ascending: false })
-      .limit(50)
+      .limit(h.CAP)
       .then(function (res) {
         check(res);
-        if (state.signingOut) return;
-        writeLocal('echo:history', rowsToHistory(res.data));
+        if (state.signingOut || uid() !== id) return;
+        quiet(function () { h.merge(res.data || [], id, res.count); });
+        state.pulledAt = Date.now();
       });
   }
 
-  function syncSaved(merge) {
-    var id = uid();
-    if (!id || state.signingOut) return Promise.resolve();
+  function savedLog() {
+    var log = readLocal('echo:savedLog', null);
+    if (log && typeof log === 'object') return log;
+    log = {};
+    var names = readLocal('echo:saved', []);
+    (Array.isArray(names) ? names : []).forEach(function (n) { log[n] = { on: true, t: 0 }; });
+    return log;
+  }
+
+  /* Each save or remove on this device is remembered with its time (guests too), so the
+     account can tell a removal from a frequency this device never had. */
+  function noteSavedChange() {
+    if (state.signingOut) return;
+    var log = savedLog();
     var names = readLocal('echo:saved', []);
     if (!Array.isArray(names)) names = [];
-    return state.client.from('bookmarks').select('name').then(function (res) {
+    var t = Date.now();
+    names.forEach(function (n) { if (!log[n] || !log[n].on) log[n] = { on: true, t: t }; });
+    Object.keys(log).forEach(function (n) { if (log[n].on && names.indexOf(n) < 0) log[n] = { on: false, t: t }; });
+    if (!Object.keys(log).length) return;
+    writeLocal('echo:savedLog', log);
+  }
+
+  function syncSaved() {
+    var id = uid();
+    if (!id || !state.client || state.signingOut) return Promise.resolve();
+    return state.client.from('bookmarks').select('name,deleted_at,updated_at').then(function (res) {
       check(res);
-      if (state.signingOut) return;
-      var remote = (res.data || []).map(function (r) { return r.name; });
-      var all = merge ? unionNames(names, remote) : names.slice();
-      if (merge) writeLocal('echo:saved', all);
-      var keep = {};
-      all.forEach(function (n) { keep[n] = 1; });
-      var remove = remote.filter(function (n) { return !keep[n]; });
-      var jobs = [];
-      if (all.length) {
-        jobs.push(state.client.from('bookmarks').upsert(all.map(function (name) {
-          return { user_id: id, name: name };
-        }), { onConflict: 'user_id,name' }));
-      }
-      if (remove.length) jobs.push(state.client.from('bookmarks').delete().eq('user_id', id).in('name', remove));
-      return Promise.all(jobs).then(function (rs) { rs.forEach(check); });
+      if (state.signingOut || uid() !== id) return;
+      var m = mergeSaved(savedLog(), res.data, readLocal('echo:saved', []));
+      writeLocal('echo:saved', m.names);
+      writeLocal('echo:savedLog', m.log);
+      var rows = Object.keys(m.log).map(function (name) {
+        var when = new Date(Math.max(1, m.log[name].t)).toISOString();
+        return { user_id: id, name: name, deleted_at: m.log[name].on ? null : when, updated_at: when };
+      });
+      if (!rows.length) return;
+      return state.client.from('bookmarks').upsert(rows, { onConflict: 'user_id,name' }).then(check);
     });
   }
 
@@ -394,11 +423,29 @@
     setSync('syncing');
     return Promise.resolve().then(job).then(function () {
       state.dirty = {};
+      state.retryN = 0;
+      clearTimeout(state.retryT);
+      state.retryT = null;
       setSync('synced');
     }, function (err) {
-      setSync(offlineNow() ? 'offline' : 'failed');
+      var off = offlineNow();
+      setSync(off ? 'offline' : 'failed');
+      track('sync_error', { reason: off ? 'offline' : 'server' });
+      if (!off) laterRetry();
       throw err;
     });
+  }
+
+  /* After a failure: try again in 15 s, 1 min, then every 5 min. Offline waits for "online".
+     Several jobs failing together schedule one retry; the delay grows only when a retry fails. */
+  function laterRetry() {
+    if (state.retryT) return;
+    var n = state.retryN = (state.retryN || 0) + 1;
+    var wait = n === 1 ? 15000 : n === 2 ? 60000 : 300000;
+    state.retryT = setTimeout(function () {
+      state.retryT = null;
+      if (state.session && (state.sync === 'failed' || state.sync === 'offline')) retrySync();
+    }, wait);
   }
 
   function mergeThenPull() {
@@ -406,8 +453,10 @@
     if (!id || state.signingOut) return Promise.resolve();
     if (state.mergedFor === id) { renderSlot(); return Promise.resolve(); }
     state.mergedFor = id;
+    var h = H();
+    if (h) quiet(function () { h.claim(id); });
     return runSync(function () {
-      return Promise.all([pushHistory().then(pullHistory), syncSaved(true), syncResume(true), syncBreath(true)]);
+      return Promise.all([pushHistory().then(pullHistory), syncSaved(), syncResume(true), syncBreath(true)]);
     })
       .then(refreshUi)
       .catch(function () { state.mergedFor = null; renderSlot(); });
@@ -418,9 +467,11 @@
     if (!state.session || !state.client || state.signingOut) return;
     if (!state.mergedFor) { mergeThenPull(); return; }
     var keys = Object.keys(state.dirty || {});
-    if (!keys.length) keys = ['echo:history', 'echo:saved'];
-    runSync(function () { return Promise.all(keys.map(function (k) { return jobFor(k)(); })); })
-      .then(refreshUi).catch(function () {});
+    if (keys.indexOf('echo:saved') < 0) keys.push('echo:saved');
+    runSync(function () {
+      return Promise.all(keys.filter(function (k) { return k !== 'echo:history'; }).map(function (k) { return jobFor(k)(); })
+        .concat([pushHistory().then(pullHistory)]));
+    }).then(refreshUi).catch(function () {});
   }
 
   if (root.addEventListener) {
@@ -430,11 +481,18 @@
     root.addEventListener('offline', function () {
       if (state.session && state.sync !== 'synced') setSync('offline');
     });
+    /* back on screen: send what is waiting; refresh from the account at most every 5 minutes */
+    if (root.document) root.document.addEventListener('visibilitychange', function () {
+      if (document.hidden || !state.session || !state.client || state.signingOut || !state.mergedFor) return;
+      var h = H();
+      var waiting = h && h.outbox(uid()).length;
+      if (state.sync === 'failed' || state.sync === 'offline' || waiting || Date.now() - (state.pulledAt || 0) > 300000) retrySync();
+    });
   }
 
   function jobFor(key) {
-    return key === 'echo:history' ? function () { return pushHistory().then(pullHistory); }
-      : key === 'echo:saved' ? function () { return syncSaved(false); }
+    return key === 'echo:history' ? function () { return pushHistory(); }
+      : key === 'echo:saved' ? function () { return syncSaved(); }
       : key === 'echo:open' ? function () { return syncResume(false); }
       : key === 'echo:breathDays' ? function () { return syncBreath(false); }
       : null;
@@ -452,7 +510,7 @@
   }
 
   root.__echoOnStore = function (key) {
-    if (key === 'echo:saved') renderSavedSec();
+    if (key === 'echo:saved') { renderSavedSec(); if (!state.applying) noteSavedChange(); }
     if (!state.session || state.applying || state.signingOut) return;
     if (key !== 'echo:history' && key !== 'echo:saved' && key !== 'echo:open' && key !== 'echo:breathDays') return;
     schedule(key);
@@ -551,10 +609,16 @@
     switch (state.sync) {
       case 'synced': return 'Synced with your account';
       case 'syncing': return 'Syncing…';
-      case 'offline': return 'Offline · changes are kept on this device and sync when you are back online';
-      case 'failed': return 'Sync did not finish · your history is still on this device';
+      case 'offline': return 'Offline · ' + (waitingText() || 'changes are kept on this device') + ' and sync when you are back online';
+      case 'failed': return 'Sync did not finish · ' + (waitingText() || 'your history is still on this device') + ' · trying again shortly';
       default: return 'Waiting to sync';
     }
+  }
+
+  function waitingText() {
+    var h = H();
+    var n = h && uid() ? h.pendingCount(uid()) : 0;
+    return n ? n + ' session' + (n === 1 ? '' : 's') + ' kept on this device' : '';
   }
 
   function renderSyncLine() {
@@ -760,6 +824,8 @@
      and leave the welcome screen if it is still up. */
   function noteSignedIn(session) {
     root.__echoAccountState = 'signed_in';
+    var who = session && session.user && session.user.id;
+    if (who) { state.lastUid = who; if (H()) H().setOwner(who); }
     if (!state.sync) state.sync = 'pending';
     var intent = readLocal(INTENT_KEY, null);
     if (intent && intent.t && Date.now() - intent.t < 3600000) {
@@ -866,22 +932,26 @@
   function signedInNow() { return !!(state.session && state.session.user); }
 
   function deleteRows(id) {
-    if (!id || !state.client) return Promise.resolve();
+    if (!id || !state.client) return Promise.reject(new Error('no client'));
     return Promise.all([
       state.client.from('listening_history').delete().eq('user_id', id),
       state.client.from('bookmarks').delete().eq('user_id', id),
       state.client.from('resume_state').delete().eq('user_id', id),
       state.client.from('breath_streak').delete().eq('user_id', id)
-    ]);
+    ]).then(function (rs) { rs.forEach(check); });
   }
 
-  function wipeLocal() {
+  /* Clears this device after an account deletion. Another account's unsent sessions (kept
+     apart after its sign-out) are not this person's to delete, so they stay. */
+  function wipeLocal(id) {
     try { if (typeof clearListeningData === 'function') clearListeningData(); } catch (e) {}
     try {
       var ks = [];
       for (var i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i);
-        if (k && k.indexOf('echo:') === 0 && k.indexOf('echo:audit') !== 0) ks.push(k);
+        if (!k || k.indexOf('echo:') !== 0 || k.indexOf('echo:audit') === 0) continue;
+        if (k.indexOf('echo:parked:') === 0 && k !== 'echo:parked:' + id) continue;
+        ks.push(k);
       }
       ks.forEach(function (k) { localStorage.removeItem(k); });
     } catch (e) {}
@@ -893,8 +963,28 @@
     if (toast) { toast.textContent = 'Preview only. Nothing was changed.'; toast.hidden = false; setTimeout(function () { toast.hidden = true; }, 2400); }
   }
 
+  function lastUpload() {
+    if (state.deleting || !state.session || !state.client || offlineNow()) return Promise.resolve();
+    var t;
+    return Promise.race([
+      pushHistory().catch(function () {}),
+      new Promise(function (r) { t = setTimeout(r, 4000); })
+    ]).then(function () { clearTimeout(t); });
+  }
+
   function accountSignOut() {
     if (preview) { previewOnly(); return Promise.resolve(); }
+    return lastUpload().then(signOutNow);
+  }
+
+  function signOutNow() {
+    var who = uid() || state.lastUid;
+    if (who && H() && !state.deleting) quiet(function () { H().park(who); });
+    if (H()) H().setOwner(null);
+    state.lastUid = null;
+    clearTimeout(state.retryT);
+    state.retryT = null;
+    state.retryN = 0;
     state.signingOut = true;
     state.applying = true;
     state.mergedFor = null;
@@ -915,26 +1005,60 @@
     });
   }
 
+  /* Sign-out sheet: says when sessions have not reached the account yet, and what happens to them. */
+  function outPendingNote() {
+    var yes = document.getElementById('acct-out-yes');
+    if (!yes) return;
+    var p = document.getElementById('acct-out-pending');
+    if (!p) {
+      p = document.createElement('p');
+      p.className = 'hp-body';
+      p.id = 'acct-out-pending';
+      yes.parentNode.insertBefore(p, yes);
+    }
+    var h = H();
+    var n = h && uid() ? h.pendingCount(uid()) : 0;
+    p.hidden = !n;
+    p.textContent = n ? (n === 1 ? '1 session has' : n + ' sessions have') + ' not reached your account yet. We try once more as you sign out. Anything still waiting stays on this device, kept apart, and uploads the next time you sign in here.' : '';
+  }
+
+  function delNote(text) {
+    var note = document.getElementById('acct-del-note');
+    if (!note) return;
+    note.hidden = !text;
+    note.textContent = text || '';
+  }
+
+  /* Deletes the account's history, then the sign-in. If neither the rows nor the sign-in could
+     be removed (offline, server down), nothing on the device is cleared and the person is told. */
   function accountDelete() {
     if (preview) { previewOnly(); return Promise.resolve(); }
+    if (state.deleting) return Promise.resolve();
     var id = uid();
     var token = state.session && state.session.access_token;
-    state.signingOut = true;
-    return deleteRows(id).catch(function () {}).then(function () {
-      if (!token) return { ok: false };
+    if (offlineNow()) { delNote('You are offline. Nothing was deleted. Try again when you are back online.'); return Promise.resolve(); }
+    state.deleting = true;
+    delNote('Deleting…');
+    return deleteRows(id).then(function () { return true; }, function () { return false; }).then(function (rowsOk) {
+      if (!token) return { rowsOk: rowsOk, result: { ok: false } };
       return fetch('/api/delete-account', { method: 'POST', headers: { Authorization: 'Bearer ' + token } })
         .then(function (r) { return r.json(); })
-        .catch(function () { return { ok: false }; });
-    }).then(function (result) {
-      var note = document.getElementById('acct-del-note');
-      if (result && result.reason === 'server_key_missing' && note) {
-        note.hidden = false;
-        note.textContent = 'The history saved to this account is removed. The sign-in itself stays until the server key is set. This device is cleared.';
+        .catch(function () { return { ok: false, reason: 'unreachable' }; })
+        .then(function (result) { return { rowsOk: rowsOk, result: result || { ok: false } }; });
+    }).then(function (r) {
+      if (!r.rowsOk && !r.result.ok) {
+        state.deleting = false;
+        delNote('Could not reach your account. Nothing was deleted. Please try again.');
+        return null;
       }
-      return accountSignOut().then(function () { return result; });
-    }).then(function () {
-      wipeLocal();
-      location.reload();
+      if (!r.result.ok && r.result.reason === 'server_key_missing') {
+        delNote('The history saved to this account is removed. The sign-in itself stays until the server key is set. This device is cleared.');
+      }
+      if (H()) H().removeParked(id);
+      return signOutNow().then(function () {
+        wipeLocal(id);
+        location.reload();
+      });
     });
   }
 
@@ -946,7 +1070,19 @@
         if (!signedInNow() && !hasStoredSession()) return;
         e.preventDefault();
         e.stopImmediatePropagation();
+        outPendingNote();
         openSheet('acct-outsheet');
+      }, true);
+    }
+    var row = document.getElementById('delete-account');
+    if (row && !row.__echoAcct) {
+      row.__echoAcct = true;
+      row.addEventListener('click', function (e) {
+        if (!signedInNow()) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        delNote('');
+        openSheet('acct-delsheet');
       }, true);
     }
     var del = document.getElementById('del-confirm');

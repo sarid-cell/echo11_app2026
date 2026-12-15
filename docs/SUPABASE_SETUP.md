@@ -32,13 +32,63 @@ The project to use:
 - Project ref: `nomtmlidkuhkllniaytu`
 - Plan: Free
 
-## 1. Run the migration
+## 1. Run the migrations (in order, only after approval)
 
-In the Supabase dashboard, open SQL Editor and run the whole file:
+**Release gate:** sign-in stays off until both files below have been reviewed, approved and run, in this order. The app's Step H code writes columns that exist only after `0002`. If sign-in is turned on without them, every history upload fails. Nothing is lost, because sessions wait on the device, but nothing syncs either.
 
-`supabase/migrations/0001_listening_history.sql`
+In the Supabase dashboard, open SQL Editor and run each whole file:
 
-That creates four tables (`listening_history`, `bookmarks`, `resume_state`, `breath_streak`). Each row has `user_id` pointing at `auth.users`. Row Level Security is on and forced. The `anon` and `public` roles have no access. The `authenticated` role can select, insert, update, and delete only rows where `user_id = auth.uid()`. There is no public read.
+1. `supabase/migrations/0001_listening_history.sql`
+2. `supabase/migrations/0002_step_h_history.sql`
+
+`0001` creates four tables (`listening_history`, `bookmarks`, `resume_state`, `breath_streak`). Each row has `user_id` pointing at `auth.users`. Row Level Security is on and forced. The `anon` and `public` roles have no access. The `authenticated` role can select, insert, update, and delete only rows where `user_id = auth.uid()`. There is no public read.
+
+`0002` (Step H) does the following:
+
+- **Mood leaves the server.** It drops the `feel` column. A guard stops the whole migration, and changes nothing, if any row has a value in `feel`. A read-only check on 2026-12-15 found that `listening_history` did not exist yet in the active project, so no mood was ever stored.
+- **New columns:** `listened_seconds`, `planned_seconds` (empty for sessions with no time limit), `status`, `ended_at` and `updated_at`. Checks enforce the rules:
+  - only sessions with at least 60 seconds of real playback;
+  - `status` is one of in_progress, completed, stopped or unlimited;
+  - "completed" needs a planned length;
+  - `client_key` is at most 80 characters.
+- **Removals sync between devices:** `bookmarks` gets `deleted_at` and `updated_at`, so removing a saved frequency on one device removes it on the others.
+
+Both files are safe to run twice.
+
+### Testing the migrations without touching Supabase
+
+`supabase/tests/step_h_checks.sql` runs checks H1–H11 against a local Postgres, inside a transaction that is rolled back:
+
+- row isolation between users;
+- the 60-second rule;
+- completed vs unlimited;
+- no `feel` column;
+- one row per `client_key`;
+- tombstones;
+- `updated_at` set by the server.
+
+Run it after `0001` and `0002` on a scratch database with stub `auth` schema and roles. Never run it against the production project.
+
+### What stays on the device only
+
+- Mood and check-ins (`echo:moods`, `echo:checkin`). They are never uploaded and never sent to analytics.
+- The short Recently played list (`echo:recent`): every play, even 10 seconds. It stays on each device.
+
+### What syncs for signed-in users
+
+- History of sessions with 60 seconds or more of real playback.
+- Saved frequencies, including removals.
+- Resume point and breathing streak.
+- The account's session total.
+
+Each session has one id (`client_key`) from the moment it starts, so a retry or a second device never creates a duplicate.
+
+### Shared devices and deletion
+
+- **Signing out with something not yet uploaded:** it is kept apart on that device and uploads the next time the same account signs in there. Another account signing in on that device never sees or receives it.
+- **Deleting the account:**
+  - removes its server rows in all four tables and the auth user;
+  - offline or on failure, nothing is deleted and the app says so.
 
 ## 2. Turn on sign-in
 
