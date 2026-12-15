@@ -81,6 +81,28 @@ body{background:var(--bg);}
 .auth-inner{flex:1;}
 .auth-providers{margin-top:auto;}
 
+/* ───────── auth: optional free account ─────────
+   Shown under "Begin listening" (and in the post-session invite) only when
+   a sign-in method is configured and switched on. Guest stays the primary
+   action; Google and email reuse the design handoff's .auth-provider. */
+.auth-acct{display:flex;flex-direction:column;gap:12px;}
+.auth-acct[hidden],.auth-acct [hidden],.auth-email-flow[hidden],.auth-email-flow .auth-form[hidden]{display:none;}
+.auth-acct:not([hidden]){margin-top:-2px;}
+.auth-providers{padding-top:24px;}
+.auth-provider.email{background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:var(--shadow-sm);}
+.auth-provider:focus-visible,.auth-submit:focus-visible,.auth-back:focus-visible,.auth-input:focus-visible{outline:2px solid var(--azure);outline-offset:2px;}
+.auth-email-flow .auth-form{display:flex;flex-direction:column;gap:10px;}
+.auth-email-flow .auth-submit.quiet{color:var(--ink);background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-sm);}
+.auth-email-flow .auth-submit:disabled{opacity:.55;cursor:default;}
+.auth-email-flow .auth-input.code{letter-spacing:.3em;font-family:var(--mono);}
+.auth-email-flow .auth-hint{margin:0;font-size:14px;line-height:1.45;color:var(--muted);text-wrap:pretty;}
+.auth-back{align-self:center;min-height:44px;padding:6px 14px;background:none;border:0;cursor:pointer;font-family:var(--ui);font-size:15px;font-weight:500;color:var(--azure);}
+.auth-msg{margin:0;font-size:14px;line-height:1.45;color:var(--muted);text-align:center;text-wrap:pretty;}
+.auth-msg:empty{display:none;}
+.auth-note{margin:2px 0 0;font-size:13.5px;line-height:1.5;color:var(--muted);text-align:center;text-wrap:pretty;}
+.invite-acct{margin:6px 0 4px;text-align:left;}
+.acct .auth-email-flow{margin-top:4px;}
+
 /* ───────── mini-player: end-session control ─────────
    stopPlayer() was reachable only from the completion screen; the ×
    ends the audio from the mini-player. The open session stays in
@@ -447,3 +469,101 @@ button.srow{width:100%;background:none;border:0;border-bottom:1px solid var(--li
   .breath[data-phase="in"] .bring,.breath[data-phase="hold"] .bring{transform:scale(1);}
   .breath[data-phase="out"] .bring,.breath[data-phase="holdout"] .bring{transform:scale(.72);}
 }
+
+/* ── Bottom chrome: every screen leaves room for the tab bar, the mini player and the consent card.
+      --chrome-pad is measured in index.html; the fallbacks match the old fixed values. ── */
+.miniplayer{bottom:calc(100px + env(safe-area-inset-bottom));}
+.view{scroll-padding-bottom:var(--chrome-pad,130px);}
+.content{padding-bottom:var(--chrome-pad,calc(16px + env(safe-area-inset-bottom) + 74px + 24px));}
+.nodegrid,.galgrid,.sci-content,.shelves{padding-bottom:var(--chrome-pad,130px);}
+.prof-sec.last{padding-bottom:var(--chrome-pad,130px);}
+#view-gallery .quote{margin-bottom:var(--chrome-pad,130px);}
+
+/* ── Profile: account state shown apart from the Founding Listener identity ── */
+.prof-state{display:flex;align-items:center;gap:7px;margin:8px 0 0;font-size:12.5px;line-height:1.35;color:var(--muted);}
+.prof-state .ps-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;border:1px solid var(--muted);}
+.prof-state[data-state="signed_in"]{color:var(--ink);}
+.prof-state[data-state="signed_in"] .ps-dot{background:var(--azure);border-color:var(--azure);}
+.prof-acct-sec{padding-top:18px;}
+.prof-acct-sec:has(> .acct[hidden]),.prof-acct-sec:not(:has(> .acct)){display:none;}
+.prof-acct-sec .acct{margin:0;}
+.acct-benefits{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;}
+.acct-benefits li{position:relative;padding-left:18px;font-size:14px;line-height:1.45;color:var(--ink-2,var(--ink));}
+.acct-benefits li::before{content:"";position:absolute;left:2px;top:.55em;width:7px;height:7px;border-radius:50%;border:1.5px solid var(--azure);}
+.acct-fine{margin-top:10px !important;font-size:12.5px !important;color:var(--muted) !important;}
+.hist-sample{margin:0 0 10px;font-family:var(--mono);font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);}
+.hist-warn{margin:0 0 12px;font-size:13px;line-height:1.45;color:var(--muted);}
+/* longer account messages wrap instead of running off the screen */
+.echo-toast.long{white-space:normal;width:max-content;max-width:calc(100% - 40px);border-radius:18px;text-align:center;line-height:1.4;}
+
+/* ── Player: label the big number, show time left and the session length ── */
+.pl-timer{flex-direction:column;align-items:center;gap:2px;}
+.pl-k{font-family:var(--mono);font-size:10.5px;font-weight:500;letter-spacing:1.4px;text-transform:uppercase;color:var(--muted);line-height:1;}
+.pl-times{width:min(284px,84%);display:flex;justify-content:space-between;gap:12px;margin-top:8px;font-family:var(--mono);font-size:11.5px;letter-spacing:.3px;color:var(--muted);font-variant-numeric:tabular-nums;}
+.pl-safe,.pl-shift{color:var(--muted);}
+.tab .tlab{color:var(--muted);}
+.tab.on .tlab{color:var(--ink);}
+
+/* ── Preview links (?preview=…): visible label, never on the production domain ── */
+.preview-flag{position:absolute;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:400;
+  padding:5px 12px;border-radius:99px;background:rgba(22,22,22,.86);color:#fff;font-family:var(--mono);font-size:10.5px;letter-spacing:.8px;
+  text-transform:uppercase;white-space:nowrap;pointer-events:none;}
+.pro-pill{white-space:nowrap;flex-shrink:0;}
+.prof-id .pmeta{flex-wrap:wrap;row-gap:4px;}
+
+/* ───────── welcome: logo contrast + tighter text-to-CTA spacing ─────────
+   The Home rule `.device[data-screen="home"]:not(.scrolled) .wordmark`
+   (white, for the dark hero) also reached the welcome screen, leaving a
+   white logo on the light background. Pin the welcome logo to ink.
+   Spacing: the CTA stays in the thumb zone, but on tall screens the spare
+   height now goes above the headline (more of the hero shows) instead of
+   between the intro text and the buttons. */
+.device[data-screen] .auth .auth-brand .wordmark{color:var(--ink);}
+.device[data-screen] .auth .auth-brand .wordmark .mk i{background:var(--ink);box-shadow:none;}
+.auth-inner{padding-top:196px;}
+.auth-head{margin-top:auto;}
+.auth-providers{margin-top:0;}
+@media (min-height:740px){.auth-providers{margin-top:20px;}}
+/* End the text scrim where the hero veil reaches --bg (96% of 540px), so
+   no faint step shows under the photo when the headline sits lower. */
+.auth-scrim{height:282px;}
+
+/* ───────── profile round 3 ─────────
+   Guest card: one line of value, the shared Google button, one quiet line.
+   Signed in: the account card moves to "Account & privacy" (last section) with
+   an honest sync line; the header chip mirrors it. */
+.prof-acct-sec .acct{padding:12px 14px;}
+.acct-lead{margin:0 !important;font-size:14px !important;line-height:1.45 !important;}
+.acct .auth-provider{min-height:46px;font-size:16px;}
+.acct-row{margin-top:10px;}
+.acct-fine{margin-top:8px !important;text-align:center;}
+.acct-member .acct-who{margin:0 !important;font-size:14px !important;overflow-wrap:anywhere;}
+.acct-member .acct-who b{font-weight:600;color:var(--ink);}
+.acct-sync{display:flex;align-items:center;gap:7px;margin-top:6px !important;font-size:13px !important;color:var(--muted) !important;}
+.acct-sync .ps-dot,.prof-state .ps-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;border:1px solid var(--muted);}
+.acct-member #acct-retry{margin-top:10px;width:100%;}
+.acct-member #acct-retry[hidden]{display:none;}
+.prof-privacy .acct{margin:0 0 12px;}
+/* sync dots: filled azure only once a sync really succeeded */
+[data-sync="synced"] .ps-dot{background:var(--azure);border-color:var(--azure);}
+[data-sync="syncing"] .ps-dot,[data-sync="pending"] .ps-dot{border-color:var(--azure);animation:psPulse 1.4s ease-in-out infinite;}
+[data-sync="offline"] .ps-dot{border-style:dashed;}
+[data-sync="failed"] .ps-dot,[data-sync="partial"] .ps-dot{background:var(--ink);border-color:var(--ink);}
+.prof-state[data-state="signed_in"]:not([data-sync="synced"]) .ps-dot{background:transparent;}
+.prof-state[data-sync="failed"] .ps-dot,.prof-state[data-sync="partial"] .ps-dot{background:var(--ink);}
+@keyframes psPulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){[data-sync] .ps-dot{animation:none;}}
+/* saved frequencies (under the history) */
+.saved-chips{display:flex;flex-wrap:wrap;gap:8px;}
+.saved-chip{display:inline-flex;align-items:center;height:34px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--surface);font-size:13.5px;font-weight:500;color:var(--ink);}
+.saved-empty{margin:0;font-size:14px;line-height:1.45;color:var(--muted);}
+.saved-open{margin-top:10px;min-height:44px;padding:0 4px;background:none;border:0;font:inherit;font-size:14px;font-weight:600;color:var(--azure);cursor:pointer;}
+.saved-open:focus-visible{outline:2px solid var(--azure);outline-offset:2px;border-radius:8px;}
+/* Account & privacy: analytics switch row */
+.srow .sname small{display:block;margin-top:2px;font-size:12.5px;font-weight:400;color:var(--muted);}
+.srow[role="switch"]{width:100%;background:none;border-left:0;border-right:0;border-top:0;font:inherit;text-align:left;}
+.srow .sw{position:relative;width:44px;height:26px;flex-shrink:0;border-radius:99px;background:var(--line);transition:background .2s;}
+.srow .sw i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s;}
+.srow[aria-checked="true"] .sw{background:var(--ink);}
+.srow[aria-checked="true"] .sw i{transform:translateX(18px);}
+.srow[role="switch"]:focus-visible{outline:2px solid var(--azure);outline-offset:2px;}
