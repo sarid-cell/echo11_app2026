@@ -81,6 +81,28 @@ body{background:var(--bg);}
 .auth-inner{flex:1;}
 .auth-providers{margin-top:auto;}
 
+/* ───────── auth: optional free account ─────────
+   Shown under "Begin listening" (and in the post-session invite) only when
+   a sign-in method is configured and switched on. Guest stays the primary
+   action; Google and email reuse the design handoff's .auth-provider. */
+.auth-acct{display:flex;flex-direction:column;gap:12px;}
+.auth-acct[hidden],.auth-acct [hidden],.auth-email-flow[hidden],.auth-email-flow .auth-form[hidden]{display:none;}
+.auth-acct:not([hidden]){margin-top:-2px;}
+.auth-providers{padding-top:24px;}
+.auth-provider.email{background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:var(--shadow-sm);}
+.auth-provider:focus-visible,.auth-submit:focus-visible,.auth-back:focus-visible,.auth-input:focus-visible{outline:2px solid var(--azure);outline-offset:2px;}
+.auth-email-flow .auth-form{display:flex;flex-direction:column;gap:10px;}
+.auth-email-flow .auth-submit.quiet{color:var(--ink);background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-sm);}
+.auth-email-flow .auth-submit:disabled{opacity:.55;cursor:default;}
+.auth-email-flow .auth-input.code{letter-spacing:.3em;font-family:var(--mono);}
+.auth-email-flow .auth-hint{margin:0;font-size:14px;line-height:1.45;color:var(--muted);text-wrap:pretty;}
+.auth-back{align-self:center;min-height:44px;padding:6px 14px;background:none;border:0;cursor:pointer;font-family:var(--ui);font-size:15px;font-weight:500;color:var(--azure);}
+.auth-msg{margin:0;font-size:14px;line-height:1.45;color:var(--muted);text-align:center;text-wrap:pretty;}
+.auth-msg:empty{display:none;}
+.auth-note{margin:2px 0 0;font-size:13.5px;line-height:1.5;color:var(--muted);text-align:center;text-wrap:pretty;}
+.invite-acct{margin:6px 0 4px;text-align:left;}
+.acct .auth-email-flow{margin-top:4px;}
+
 /* ───────── mini-player: end-session control ─────────
    stopPlayer() was reachable only from the completion screen; the ×
    ends the audio from the mini-player. The open session stays in
