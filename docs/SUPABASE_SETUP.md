@@ -34,12 +34,13 @@ The project to use:
 
 ## 1. Run the migrations (in order, only after approval)
 
-**Release gate:** sign-in stays off until both files below have been reviewed, approved and run, in this order. The app's Step H code writes columns that exist only after `0002`. If sign-in is turned on without them, every history upload fails. Nothing is lost, because sessions wait on the device, but nothing syncs either.
+**Release gate:** sign-in stays off until the three files below have been reviewed, approved and run, in this order. The app's Step H code writes columns that exist only after `0002`. If sign-in is turned on without them, every history upload fails. Nothing is lost, because sessions wait on the device, but nothing syncs either.
 
-In the Supabase dashboard, open SQL Editor and run each whole file:
+In the Supabase dashboard, open SQL Editor and run each whole file, in this order:
 
 1. `supabase/migrations/0001_listening_history.sql`
 2. `supabase/migrations/0002_step_h_history.sql`
+3. `supabase/migrations/0003_step_h_guards.sql`
 
 `0001` creates four tables (`listening_history`, `bookmarks`, `resume_state`, `breath_streak`). Each row has `user_id` pointing at `auth.users`. Row Level Security is on and forced. The `anon` and `public` roles have no access. The `authenticated` role can select, insert, update, and delete only rows where `user_id = auth.uid()`. There is no public read.
 
@@ -53,7 +54,22 @@ In the Supabase dashboard, open SQL Editor and run each whole file:
   - `client_key` is at most 80 characters.
 - **Removals sync between devices:** `bookmarks` gets `deleted_at` and `updated_at`, so removing a saved frequency on one device removes it on the others.
 
-Both files are safe to run twice.
+`0003` (Step H reliability guards) does the following:
+
+- **The newer change wins.** A late upload never lowers a session's listened seconds and never undoes "completed". Saved frequencies, the resume point and the breathing streak ignore a write older than what is stored. A time more than 5 minutes in the future (a device clock running fast) is pulled back to the server's time.
+- **Limits:** at most 20,000 history rows and 200 saved frequencies per account (about 4 MB); text lengths that match what the app sends; resume time 0–86,400 s; no session dated more than a day ahead. When the account is full, the app keeps newer sessions on the device, says so, and keeps syncing everything else.
+- **`listening_summary(tz)`:** sessions, minutes, current and best streak and the last day listened, over the whole account and in the person's own time zone. It runs as the signed-in person, so row-level security applies. `anon` cannot call it. If it is missing, the app falls back to the count from its last download.
+- **Policies** keep the same rules, written with `(select auth.uid())`, which Postgres evaluates once per query instead of once per row.
+
+All three files are safe to run twice: `0001` drops each policy (if present) before creating it, `0002` and `0003` use `if not exists` / `drop … if exists` throughout. Each was run twice in a row on a local Postgres 16 with no error.
+
+### Undoing a migration
+
+`supabase/rollback/` holds one script per migration. Run them newest first: `rollback_0003.sql`, then `rollback_0002.sql`, then `rollback_0001.sql`.
+
+- `rollback_0003.sql` removes the guards and the summary function. Every row is kept.
+- `rollback_0002.sql` makes the Step H columns optional again and brings back an empty mood column, so an app version from before Step H can write. Every row is kept.
+- `rollback_0001.sql` **removes the four tables and all account listening data.** Export the tables first (Table editor → Export to CSV) and turn sign-in off before running it.
 
 ### Testing the migrations without touching Supabase
 
@@ -67,7 +83,9 @@ Both files are safe to run twice.
 - tombstones;
 - `updated_at` set by the server.
 
-Run it after `0001` and `0002` on a scratch database with stub `auth` schema and roles. Never run it against the production project.
+`supabase/tests/step_h_guards_checks.sql` runs checks G1–G10 for `0003`: late and stale writes, the clock clamp, the limits (including 20,001 rows refused), the whole-account summary in a time zone, and that one account's summary never sees another's rows.
+
+Run both after `0001`, `0002` and `0003` on a scratch database with stub `auth` schema and roles. Never run them against the production project.
 
 ### What stays on the device only
 
@@ -83,9 +101,19 @@ Run it after `0001` and `0002` on a scratch database with stub `auth` schema and
 
 Each session has one id (`client_key`) from the moment it starts, so a retry or a second device never creates a duplicate.
 
+Reliability rules (Step H review):
+
+- **24 hours per row.** When a session reaches 24 h of real playback, its row closes as "no time limit" and the sound goes on in a new row. Older over-long sessions on a device are split the same way on the next start. Nothing is lost.
+- **One bad row never blocks the rest.** If the account refuses a batch for a data reason, the app sends the rows one by one. A row still refused stays on the device, marked, and is not sent again and again. Network and server errors keep the normal retry (15 s, 1 min, then every 5 min).
+- **Honest status.** The profile says "synced" only when every write and read worked and nothing is held back. Refused sessions, the account limit and sessions the browser could not store are named.
+- **Storage full.** A session the browser refuses to store is kept in memory for that page and still uploaded for a signed-in account; the person is told once. The app asks the browser to keep its storage (`navigator.storage.persist()`) where no prompt appears.
+- **Resume point.** Each side keeps the time of its last change; the newer one wins. Finishing a session writes a dated "nothing to resume" row, so an older device cannot bring a finished session back.
+
 ### Shared devices and deletion
 
-- **Signing out with something not yet uploaded:** it is kept apart on that device and uploads the next time the same account signs in there. Another account signing in on that device never sees or receives it.
+- **Signing out with something not yet uploaded:** the player is stopped first (its last seconds are saved), one more upload is tried, and what is still waiting is kept apart on that device. It uploads the next time the same account signs in there. Another account signing in on that device never sees or receives it. If the device has no storage left to keep it apart, nothing is deleted: the person can stay signed in or choose "Sign out anyway".
+- **Sign-in ends while sound plays** (signed out elsewhere, or expired): the sound goes on. The session keeps its account: its saves go to that account's set-aside list, never to the guest history and never to another account.
+- **Deleting the account when the sign-in cannot be removed:** the history is deleted, the person is told the sign-in still exists, stays signed in and can try again. Nothing more is synced in the meantime.
 - **Deleting the account:**
   - removes its server rows in all four tables and the auth user;
   - offline or on failure, nothing is deleted and the app says so.

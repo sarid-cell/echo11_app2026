@@ -19,6 +19,20 @@
    Mood (calmer / same / sharper) lives in echo:moods, keyed by entry id, on this device
    only. It is never part of an entry, a sync row or an analytics event.
 
+   Ownership: an entry belongs to the account that was signed in when it began (u), or to
+   no one (a guest entry). That never changes while it is written: if the sign-in ends while
+   sound plays, the sound goes on and the entry keeps its owner; its saves go to that
+   account's set-aside list (echo:parked:<id>), never to the guest list and never to another
+   account. Guest entries join the first account that signs in, as before.
+
+   24 hours per entry: when real playback reaches 86,400 s the entry closes ("no time limit")
+   and, if the sound goes on, a new entry continues. Longer entries from before are split on
+   the next start. Every entry fits the account's database rule.
+
+   Storage: every write reports whether it worked. An entry the browser refused to store is
+   held in memory for this page (and still uploaded for signed-in people); end() says
+   saved:false. Nothing is reported as safe that is not.
+
    Size: the device keeps about 500 entries. Only entries the account has already accepted
    are trimmed past that (they stay in the account), and their count, minutes and days are
    kept in a small summary so the stats stay right. Guest history is never trimmed, and an
@@ -36,19 +50,46 @@
   var SAVE_MS = 30000;
   var RECENT_MAX = 10;
   var MOOD_MAX = 600;
+  var DAY_SEC = 86400;            /* one entry holds at most 24 h of real playback */
+  var LIMIT_RETRY_MS = 86400000;  /* an entry refused for the account limit is tried again after a day */
   var STATUSES = { in_progress: 1, completed: 1, stopped: 1, unlimited: 1 };
 
   function create(getStore, now) {
     now = now || function () { return Date.now(); };
     var cur = null;
     var owner = null;
+    var held = {};        /* id -> entry the browser refused to store (this page only) */
+    var writeFailed = 0;  /* failed writes since the page opened */
+    var askedPersist = false;
+    var hook = null;      /* called when an entry could only be held in memory */
+    var earlier = [];     /* account sessions older than the device keeps, loaded on request */
 
     function ls() { try { return getStore(); } catch (e) { return null; } }
     function get(k, d) {
       try { var v = ls().getItem(k); if (v == null) return d; var p = JSON.parse(v); return p == null ? d : p; } catch (e) { return d; }
     }
     function set(k, v) {
-      try { if (v == null) ls().removeItem(k); else ls().setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; }
+      try { if (v == null) ls().removeItem(k); else ls().setItem(k, JSON.stringify(v)); return true; } catch (e) { writeFailed++; return false; }
+    }
+    function storageWorks() {
+      try { var s = ls(); s.setItem('echo:wtest', '1'); var ok = s.getItem('echo:wtest') === '1'; s.removeItem('echo:wtest'); return ok; } catch (e) { return false; }
+    }
+    var storageOk = storageWorks();
+    /* The account stored in this browser (Supabase keeps it under sb-<project>-auth-token), so
+       its history shows from the first paint, before the sign-in library has loaded. The account
+       module confirms or clears this as soon as it knows. */
+    function storedUid() {
+      try {
+        var s = ls();
+        for (var i = 0; i < s.length; i++) {
+          var k = s.key(i);
+          if (!k || k.indexOf('sb-') !== 0 || k.indexOf('auth-token') < 0) continue;
+          var v = JSON.parse(s.getItem(k) || 'null');
+          var u = v && (v.user || v.currentSession && v.currentSession.user);
+          if (u && u.id) return String(u.id);
+        }
+      } catch (e) {}
+      return null;
     }
 
     function uuid() {
@@ -62,6 +103,49 @@
     function dayKey(ts) { var d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); }
     function byTs(a, b) { return (b.ts || 0) - (a.ts || 0); }
     function unsynced(e) { return !e.syn || e.syn !== e.upd; }
+    function same(a, b) { return (a || null) === (b || null); }
+    /* refused by the account for this exact version: not sent again (the limit: after a day) */
+    function rejected(e) {
+      return !!(e.rej && e.rej === e.upd && (e.rejWhy !== 'limit' || now() - (e.rejAt || 0) < LIMIT_RETRY_MS));
+    }
+
+    /* An entry longer than 24 h becomes 24 h pieces with stable ids (id, id~2, id~3 …), so two
+       devices or two runs make the same pieces. Nothing is dropped. */
+    function splitLong(e) {
+      if (!e || !(e.sec > DAY_SEC)) return [e];
+      var total = Math.round(e.sec);
+      var sizes = [];
+      for (var left = total; left > 0; left -= DAY_SEC) sizes.push(Math.min(DAY_SEC, left));
+      var n = sizes.length;
+      if (sizes[n - 1] < MIN_SEC) {            /* keep every piece countable: the last one gets 60 s */
+        sizes[n - 2] -= MIN_SEC - sizes[n - 1];
+        sizes[n - 1] = MIN_SEC;
+      }
+      var out = [];
+      var start = e.ts;
+      sizes.forEach(function (part, i) {
+        var p = Object.assign({}, e, {
+          id: i === 0 ? e.id : e.id + '~' + (i + 1),
+          ts: start, sec: part, min: minutes(part), plan: 0, st: 'unlimited',
+          why: i === 0 ? (e.why || 'split') : 'split', upd: (e.upd || 0) + 1
+        });
+        delete p.syn; delete p.rej; delete p.rejWhy; delete p.rejAt;
+        start += part * 1000;
+        p.end = i < n - 1 ? start : Math.max(start, e.end || start);
+        out.push(p);
+      });
+      return out;
+    }
+    function splitAll(list) {
+      var out = [];
+      var changed = false;
+      (list || []).forEach(function (e) {
+        var parts = splitLong(e);
+        if (parts.length !== 1 || parts[0] !== e) changed = true;
+        out.push.apply(out, parts);
+      });
+      return { list: out, changed: changed };
+    }
     function finalStatus(plan, completed) { return completed && plan > 0 ? 'completed' : plan > 0 ? 'stopped' : 'unlimited'; }
 
     /* Old entries ({name,hz,cat,min,ts,feel,completed}) become v2 entries once. Their id is the
@@ -90,6 +174,8 @@
           min: minutes(sec), upd: 1
         });
       });
+      var sp = splitAll(out);
+      if (sp.changed) { out = sp.list; changed = true; }
       /* nothing is playing while the page starts: finish entries a closed tab left open */
       out.forEach(function (e) {
         if (e.st === 'in_progress') {
@@ -106,6 +192,31 @@
     function all() {
       var list = get(KEY, []);
       return Array.isArray(list) ? list : [];
+    }
+    /* what this person may see: guest entries and the signed-in account's own, plus anything
+       held in memory for them. Another account's entries never show. */
+    function visible() {
+      var list = all().filter(function (e) { return !e.u || e.u === owner; });
+      var ids = {};
+      list.forEach(function (e) { ids[e.id] = 1; });
+      Object.keys(held).forEach(function (id) {
+        var e = held[id];
+        if (!ids[id] && (!e.u || e.u === owner)) list.push(e);
+      });
+      return list.sort(byTs);
+    }
+    function parkedOf(u) { var p = get(PARK + u, []); return Array.isArray(p) ? p : []; }
+
+    /* Ask the browser to keep this site's storage, once, when there is history worth keeping.
+       Only where no permission prompt appears (Firefox asks the person, so it is skipped). */
+    function askPersist() {
+      if (askedPersist) return;
+      askedPersist = true;
+      try {
+        var nav = root.navigator;
+        if (!nav || !nav.storage || !nav.storage.persist || /firefox/i.test(nav.userAgent || '')) return;
+        nav.storage.persisted().then(function (on) { if (!on) return nav.storage.persist(); }).catch(function () {});
+      } catch (e) {}
     }
 
     function rollup() { return get(ROLL, null); }
@@ -141,40 +252,68 @@
       set(RECENT, list.slice(0, RECENT_MAX));
     }
 
+    function findIn(list, id) {
+      for (var k = 0; k < list.length; k++) if (list[k] && list[k].id === id) return k;
+      return -1;
+    }
+
+    /* Writes the current entry. Its owner was fixed when it began: if that account is no longer
+       the one signed in here, the entry goes to that account's set-aside list instead. If the
+       browser refuses the write, the entry is held in memory. Returns true only when stored. */
     function save(st, why) {
       if (!cur || cur.sec < MIN_SEC) return false;
-      var list = all();
-      var i = -1;
-      for (var k = 0; k < list.length; k++) if (list[k] && list[k].id === cur.id) { i = k; break; }
+      var toPark = !!(cur.u && cur.u !== owner);
+      var list = toPark ? parkedOf(cur.u) : all();
+      var i = findIn(list, cur.id);
       var old = i >= 0 ? list[i] : null;
+      if (!toPark && old && !same(old.u, cur.u)) { cur.blocked = true; return false; }   /* never rewrite another owner's entry */
       var e = {
         id: cur.id, name: cur.name, hz: cur.hz, cat: cur.cat, ts: cur.ts, end: now(),
-        sec: Math.round(cur.sec), plan: cur.plan, st: st, why: why || null, min: minutes(cur.sec),
-        upd: (old && old.upd || 0) + 1
+        sec: Math.min(DAY_SEC, Math.round(cur.sec)), plan: cur.plan, st: st, why: why || null, min: minutes(cur.sec),
+        upd: Math.max(old && old.upd || 0, held[cur.id] && held[cur.id].upd || 0, cur.upd || 0) + 1
       };
-      var u = old && old.u || owner;
-      if (u) e.u = u;
-      if (old && old.syn) e.syn = old.syn;
-      if (i >= 0) list[i] = e; else list.unshift(e);
+      if (cur.u) e.u = cur.u;
+      var prev = old || held[cur.id];
+      if (prev && prev.syn) e.syn = prev.syn;
+      cur.upd = e.upd;
       cur.lastSave = now();
-      return write(list);
+      if (i >= 0) list[i] = e; else list.unshift(e);
+      var ok = toPark ? set(PARK + cur.u, list) : write(list);
+      if (ok) delete held[e.id];
+      else {
+        held[e.id] = e;
+        try { if (hook) hook(e); } catch (err) {}
+      }
+      cur.saved = ok;
+      return ok;
     }
 
     var api = {
       MIN_SEC: MIN_SEC,
       CAP: CAP,
+      DAY_SEC: DAY_SEC,
 
       /* ── player ── */
       begin: function (meta, open) {
         if (cur) api.end('switch');
         meta = meta || {};
-        var resume = open && open.hid && open.name === meta.name;
+        var resume = !!(open && open.hid && open.name === meta.name);
+        if (resume) {
+          /* continue the same entry only for the same owner: a resume point left by another
+             account (or by a guest whose entry was not joined) starts a new entry */
+          var found = null;
+          all().forEach(function (e) { if (e && e.id === String(open.hid)) found = e; });
+          /* no hu: a resume point from a guest (or from before this field existed, when sign-in
+             was not public), which joins the account like every guest entry */
+          resume = found ? same(found.u, owner) : (!open.hu || open.hu === owner);
+          if (resume && +open.hsec >= DAY_SEC) resume = false;
+        }
         cur = {
           id: resume ? String(open.hid) : uuid(),
           ts: resume && open.hts ? +open.hts : now(),
           sec: resume ? Math.max(0, +open.hsec || 0) : 0,
           name: String(meta.name || ''), hz: meta.hz || '', cat: meta.cat || 'binaural',
-          plan: 0, recent: false, lastSave: 0
+          plan: 0, recent: false, lastSave: 0, u: owner || null, upd: 0
         };
         return cur.id;
       },
@@ -183,6 +322,18 @@
         if (!cur || !(d > 0) || d > 3600) return;
         cur.sec += d;
         if (!cur.recent) { cur.recent = true; touchRecent(cur); }
+        if (cur.sec >= DAY_SEC) {
+          /* 24 h of real playback: close this entry and go on in a new one, same owner */
+          /* the new entry starts with 60 s, so even a short tail counts and nothing is lost */
+          var carry = cur.sec - (DAY_SEC - MIN_SEC);
+          var c = cur;
+          c.sec = DAY_SEC - MIN_SEC;
+          save(finalStatus(0, false), 'split');
+          cur = {
+            id: uuid(), ts: now() - carry * 1000, sec: carry, name: c.name, hz: c.hz, cat: c.cat,
+            plan: 0, recent: true, lastSave: 0, u: c.u, upd: 0
+          };
+        }
       },
       tick: function () {
         if (cur && cur.sec >= MIN_SEC && (!cur.lastSave || now() - cur.lastSave >= SAVE_MS)) save('in_progress');
@@ -194,23 +345,26 @@
         var c = cur;
         if (c.recent) touchRecent(c);
         var ok = c.sec >= MIN_SEC;
+        var saved = false;
         if (ok) {
-          save(finalStatus(c.plan, kind === 'completed'), kind || 'exit');
+          saved = save(finalStatus(c.plan, kind === 'completed'), kind || 'exit');
           set('echo:last', { name: c.name, hz: c.hz, cat: c.cat, ts: now(), min: minutes(c.sec) });
+          askPersist();
         }
         cur = null;
-        return { id: c.id, qualified: ok, sec: Math.round(c.sec) };
+        return { id: c.id, qualified: ok, saved: saved, sec: Math.round(c.sec), owner: c.u || null };
       },
-      /* stored with echo:open, so "Resume" continues the same entry */
-      openFields: function () { return cur ? { hid: cur.id, hts: cur.ts, hsec: Math.floor(cur.sec) } : {}; },
-      current: function () { return cur ? { id: cur.id, sec: cur.sec } : null; },
+      /* stored with echo:open, so "Resume" continues the same entry (for the same owner) */
+      openFields: function () { return cur ? { hid: cur.id, hts: cur.ts, hsec: Math.floor(cur.sec), hu: cur.u || null } : {}; },
+      current: function () { return cur ? { id: cur.id, sec: cur.sec, u: cur.u || null } : null; },
 
       /* ── reading ── */
       all: all,
+      visible: visible,
       recent: function () { var r = get(RECENT, []); return Array.isArray(r) ? r : []; },
       withMoods: function () {
         var moods = get(MOODS, {});
-        return all().map(function (e) {
+        return visible().map(function (e) {
           var m = moods[e.id];
           return m && m.feel ? Object.assign({}, e, { feel: m.feel }) : e;
         });
@@ -230,7 +384,7 @@
       },
       /* sessions in total: on the device plus the trimmed summary, or the account's count if higher */
       total: function () {
-        var n = all().length;
+        var n = visible().length;
         var r = rollup();
         if (r && (!owner || r.u === owner)) n += r.n || 0;
         var t = get(TOTAL, null);
@@ -242,12 +396,67 @@
         return r && (!owner || r.u === owner) ? Object.keys(r.days || {}).map(Number) : [];
       },
 
+      /* the account's own totals and streaks (listening_summary), for the signed-in account */
+      summary: function () {
+        var t = get(TOTAL, null);
+        return t && owner && t.u === owner ? t : null;
+      },
+      setSummary: function (u, s) {
+        if (!u || !s) return;
+        set(TOTAL, { u: u, n: +s.sessions || 0, sec: +s.listened_seconds || 0, streak: +s.current_streak || 0,
+          best: +s.best_streak || 0, last: s.last_active_day || null, at: now() });
+      },
+      /* older sessions read from the account past what this device keeps (memory only) */
+      earlier: function () { return earlier.filter(function (e) { return e.u === owner; }); },
+      addEarlier: function (rows, u) {
+        var have = {};
+        visible().concat(earlier).forEach(function (e) { have[e.id] = 1; });
+        var n = 0;
+        (rows || []).forEach(function (r) {
+          var e = api.fromRow(r, u);
+          if (e && !have[e.id]) { have[e.id] = 1; earlier.push(e); n++; }
+        });
+        earlier.sort(byTs);
+        return n;
+      },
+      storageOk: function () { return storageOk; },
+      /* entries the browser refused to store (memory only), and whether any write failed */
+      health: function (u) {
+        var h = Object.keys(held).map(function (id) { return held[id]; });
+        return {
+          writeFailed: writeFailed,
+          held: h.filter(function (e) { return same(e.u, u); }).length,
+          heldUnsent: h.filter(function (e) { return same(e.u, u) && unsynced(e); }).length
+        };
+      },
+      onHeld: function (fn) { hook = fn; },
+
       /* ── account sync (echo11-account.js) ── */
       setOwner: function (u) { owner = u || null; },
       owner: function () { return owner; },
       unsynced: unsynced,
       pendingCount: function (u) {
-        return all().filter(function (e) { return e.u === u && unsynced(e); }).length + get(PARK + u, []).length;
+        var ids = {};
+        all().forEach(function (e) { if (e.u === u && unsynced(e) && !rejected(e)) ids[e.id] = 1; });
+        parkedOf(u).forEach(function (e) { if (!rejected(e)) ids[e.id] = 1; });
+        Object.keys(held).forEach(function (id) { var e = held[id]; if (e.u === u && unsynced(e)) ids[id] = 1; });
+        return Object.keys(ids).length;
+      },
+      /* entries the account refused: { data: n, limit: n } */
+      rejectedCount: function (u) {
+        var out = { data: 0, limit: 0 };
+        all().concat(parkedOf(u)).forEach(function (e) {
+          if (e.u === u && rejected(e)) out[e.rejWhy === 'limit' ? 'limit' : 'data']++;
+        });
+        return out;
+      },
+      markRejected: function (ids, why) {
+        var map = {};
+        (ids || []).forEach(function (id) { map[id] = 1; });
+        var list = all();
+        list.forEach(function (e) { if (map[e.id]) { e.rej = e.upd; e.rejWhy = why || 'data'; e.rejAt = now(); } });
+        Object.keys(held).forEach(function (id) { var e = held[id]; if (map[id]) { e.rej = e.upd; e.rejWhy = why || 'data'; e.rejAt = now(); } });
+        write(list);
       },
       /* First sign-in on this device: guest entries join the account. Another account's
          unsent entries are set aside for it (not shown, not uploaded to this one). */
@@ -261,9 +470,13 @@
           else if (e.u === u) keep.push(e);
           else if (unsynced(e)) { (others[e.u] = others[e.u] || []).push(e); aside++; }
         });
-        Object.keys(others).forEach(function (o) { api.park(o, others[o]); });
-        var parked = get(PARK + u, []);
-        if (Array.isArray(parked) && parked.length) {
+        /* another account's unsent entries: set aside for it; if the browser cannot store that,
+           they stay in the list (hidden, never uploaded here) rather than being lost */
+        Object.keys(others).forEach(function (o) { if (!api.park(o, others[o])) keep = keep.concat(others[o]); });
+        Object.keys(held).forEach(function (id) { if (!held[id].u) { held[id].u = u; held[id].syn = 0; } });
+        if (cur && !cur.u) cur.u = u;          /* a guest session playing now joins, like every guest entry */
+        var parked = splitAll(parkedOf(u)).list;
+        if (parked.length) {
           parked.forEach(function (p) {
             for (var i = 0; i < keep.length; i++) {
               if (keep[i].id === p.id) { if ((p.upd || 0) > (keep[i].upd || 0)) keep[i] = p; return; }
@@ -271,22 +484,33 @@
             keep.push(p);
             restored++;
           });
-          set(PARK + u, null);
         }
         var r = rollup();
         if (r && r.u !== u) set(ROLL, null);
         var t = get(TOTAL, null);
         if (t && t.u !== u) set(TOTAL, null);
-        write(keep);
+        /* the set-aside list is removed only once the joined list is stored */
+        if (write(keep) && parked.length) set(PARK + u, null);
+        earlier = [];
         owner = u;
         return { joined: joined, setAside: aside, restored: restored };
       },
-      outbox: function (u) { return all().filter(function (e) { return e.u === u && unsynced(e); }); },
+      outbox: function (u) {
+        var list = all().filter(function (e) { return e.u === u && unsynced(e) && !rejected(e); });
+        var ids = {};
+        list.forEach(function (e) { ids[e.id] = 1; });
+        Object.keys(held).forEach(function (id) {
+          var e = held[id];
+          if (!ids[id] && e.u === u && unsynced(e) && !rejected(e)) list.push(e);
+        });
+        return list;
+      },
       ack: function (snap) {
         var map = {};
         (snap || []).forEach(function (s) { map[s.id] = s.upd; });
         var list = all();
-        list.forEach(function (e) { if (map[e.id] != null) e.syn = map[e.id]; });
+        list.forEach(function (e) { if (map[e.id] != null && e.upd === map[e.id]) { e.syn = map[e.id]; delete e.rej; delete e.rejWhy; delete e.rejAt; } });
+        Object.keys(held).forEach(function (id) { if (map[id] != null && held[id].upd === map[id]) held[id].syn = map[id]; });
         write(list);
       },
       toRow: function (e, u) {
@@ -298,10 +522,10 @@
           name: String(e.name).slice(0, 80),
           hz: e.hz ? String(e.hz).slice(0, 40) : null,
           category: e.cat ? String(e.cat).slice(0, 40) : null,
-          minutes: minutes(e.sec),
-          listened_seconds: Math.max(MIN_SEC, Math.round(e.sec)),
-          planned_seconds: e.plan > 0 ? Math.round(e.plan) : null,
-          status: STATUSES[e.st] ? e.st : 'stopped',
+          minutes: minutes(Math.min(DAY_SEC, e.sec)),
+          listened_seconds: Math.min(DAY_SEC, Math.max(MIN_SEC, Math.round(e.sec))),
+          planned_seconds: e.plan > 0 && e.plan <= DAY_SEC ? Math.max(MIN_SEC, Math.round(e.plan)) : null,
+          status: STATUSES[e.st] && !(e.st === 'completed' && !(e.plan > 0 && e.plan <= DAY_SEC)) ? e.st : (e.plan > 0 ? 'stopped' : 'unlimited'),
           listened_at: start.toISOString(),
           ended_at: end.toISOString()
         };
@@ -340,23 +564,29 @@
           list[i] = e;
         });
         write(list);
-        if (count != null && isFinite(count)) set(TOTAL, { u: u, n: +count });
+        if (count != null && isFinite(count)) {
+          var prev = get(TOTAL, null);
+          set(TOTAL, Object.assign({}, prev && prev.u === u ? prev : {}, { u: u, n: +count }));
+        }
         return added;
       },
       /* Unsent entries of an account, kept apart until that account signs in here again. */
       park: function (u, entries) {
         if (!u) return 0;
-        var src = entries || all().filter(function (e) { return e.u === u && unsynced(e); });
+        var src = entries || all().filter(function (e) { return e.u === u && unsynced(e); })
+          .concat(Object.keys(held).map(function (id) { return held[id]; }).filter(function (e) { return e.u === u && unsynced(e); }));
         if (!src.length) return 0;
         var parked = get(PARK + u, []);
         if (!Array.isArray(parked)) parked = [];
         src.forEach(function (e) {
-          for (var i = 0; i < parked.length; i++) if (parked[i].id === e.id) { parked[i] = e; return; }
+          for (var i = 0; i < parked.length; i++) if (parked[i].id === e.id) { if ((e.upd || 0) >= (parked[i].upd || 0)) parked[i] = e; return; }
           parked.push(e);
         });
-        set(PARK + u, parked);
-        return src.length;
+        /* false when the browser refused: the caller must not remove the originals */
+        return set(PARK + u, parked) ? src.length : false;
       },
+      /* entries of u still waiting: on the device list, set aside, or held in memory */
+      unsentCount: function (u) { return api.pendingCount(u); },
       /* Remove an account's entries from this device (after park), keep the rest. */
       dropOwner: function (u) {
         if (!u) return;
@@ -365,6 +595,7 @@
         if (r && r.u === u) set(ROLL, null);
         var t = get(TOTAL, null);
         if (t && t.u === u) set(TOTAL, null);
+        earlier = [];
         if (owner === u) owner = null;
       },
       removeParked: function (u) { if (u) set(PARK + u, null); },
@@ -377,6 +608,8 @@
     };
 
     migrate();
+    owner = storedUid();
+    if (all().length) askPersist();
     return api;
   }
 
@@ -386,13 +619,21 @@
   }
   root.EchoHistory = create(function () { return root.localStorage; });
 
-  /* Profile → History shows 50 sessions, then 50 more per tap. */
+  /* Profile → History shows 50 sessions, then 50 more per tap. Past what this device keeps,
+     a signed-in account's older sessions are read from the account (echo11-account.js). */
   if (root.document) {
     root.document.addEventListener('click', function (e) {
       var b = e.target && e.target.closest && e.target.closest('#hist-more');
-      if (!b) return;
+      if (!b || b.disabled) return;
       root.__echoHistShow = (root.__echoHistShow || 50) + 50;
-      try { if (typeof root.renderProfile === 'function') root.renderProfile(); } catch (err) {}
+      var render = function () { try { if (typeof root.renderProfile === 'function') root.renderProfile(); } catch (err) {} };
+      var H = root.EchoHistory;
+      var have = H ? H.visible().length + H.earlier().length : 0;
+      if (have < root.__echoHistShow && typeof root.__echoLoadEarlier === 'function') {
+        b.disabled = true;
+        b.textContent = 'Loading earlier sessions…';
+        root.__echoLoadEarlier().then(render, render);
+      } else render();
     });
   }
 })(typeof window !== 'undefined' ? window : this);

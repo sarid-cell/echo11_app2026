@@ -34,8 +34,8 @@ alter table public.listening_history
 
 -- rows written before Step H (if any): minutes were the planned length of a finished session
 update public.listening_history
-  set listened_seconds = greatest(60, coalesce(minutes, 1) * 60),
-      planned_seconds = coalesce(planned_seconds, greatest(60, coalesce(minutes, 1) * 60)),
+  set listened_seconds = least(86400, greatest(60, coalesce(minutes, 1) * 60)),
+      planned_seconds = coalesce(planned_seconds, least(86400, greatest(60, coalesce(minutes, 1) * 60))),
       status = coalesce(status, 'completed'),
       ended_at = coalesce(ended_at, listened_at)
   where listened_seconds is null;

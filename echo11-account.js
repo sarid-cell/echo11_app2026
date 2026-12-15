@@ -164,9 +164,11 @@
     state.applying = false;
   }
 
+  /* After a sync: streak, week and best are worked out again (the player script exposes its
+     own recalculation), then Home and Profile are drawn again. */
   function refreshUi() {
-    try { if (typeof normalizeStats === 'function') normalizeStats(); } catch (e) {}
-    try { if (typeof renderHome === 'function') renderHome(); } catch (e) {}
+    try { if (typeof root.__echoNormalizeStats === 'function') root.__echoNormalizeStats(); } catch (e) {}
+    try { if (typeof root.__echoRenderHome === 'function') root.__echoRenderHome(); } catch (e) {}
     try { if (typeof renderProfile === 'function') renderProfile(); } catch (e) {}
     try { if (typeof renderSaved === 'function') renderSaved(); } catch (e) {}
     renderSlot();
@@ -199,11 +201,15 @@
         if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session) { noteSignedIn(session); mergeThenPull(); }
         if (event === 'SIGNED_OUT') {
           /* signed out somewhere else, or the sign-in expired: that account's unsent sessions are
-             kept apart on this device and leave the screen; guest listening stays */
-          var was = state.lastUid;
+             kept apart on this device and leave the screen; guest listening stays. A session
+             playing now goes on: it keeps its owner, and its saves go to that account's
+             set-aside list (echo11-history.js), never to a guest or another account. */
+          var was = state.lastUid || (H() && H().owner());
           state.session = null; state.mergedFor = null; state.sync = null; state.lastUid = null;
           root.__echoAccountState = 'guest';
-          if (was && H()) { quiet(function () { H().park(was); H().dropOwner(was); }); refreshUi(); }
+          if (was) setAside(was);
+          var cur = H() && H().current();
+          if (was && cur && cur.u === was) toast('Signed out. Listening goes on, and this session stays with your account.');
           renderSlot();
         }
       });
@@ -212,7 +218,12 @@
         state.session = res.data && res.data.session;
         cleanReturnUrl();
         if (state.session) { noteSignedIn(state.session); mergeThenPull(); }
-        else renderSlot();
+        else {
+          /* a stored sign-in that is no longer valid: same as a sign-out */
+          var was = H() && H().owner();
+          if (was) setAside(was);
+          renderSlot();
+        }
         return state.client;
       });
     }).catch(function (err) {
@@ -275,26 +286,91 @@
     try { return fn(); } finally { state.applying = false; }
   }
 
-  /* Upload every entry the account has not accepted yet. The row key is the entry id, so a
-     retry or a second device sends the same row again instead of a new one. */
-  function pushHistory() {
-    var id = uid();
+  /* An account's entries leave this device's list only once they are safely set aside. If the
+     browser cannot store that copy, they stay (hidden from everyone else, never uploaded to
+     another account) instead of being lost. */
+  function setAside(who) {
     var h = H();
-    if (!id || !state.client || state.signingOut || !h) return Promise.resolve();
-    var box = h.outbox(id);
-    if (!box.length) return Promise.resolve();
-    var chunks = [];
-    for (var i = 0; i < box.length; i += 200) chunks.push(box.slice(i, i + 200));
-    return chunks.reduce(function (p, part) {
-      return p.then(function () {
-        if (state.signingOut) return;
-        var snap = part.map(function (e) { return { id: e.id, upd: e.upd }; });
-        return state.client.from('listening_history')
-          .upsert(part.map(function (e) { return h.toRow(e, id); }), { onConflict: 'user_id,client_key' })
-          .then(check)
-          .then(function () { if (!state.signingOut) quiet(function () { h.ack(snap); }); });
+    if (!who || !h) return true;
+    var ok = quiet(function () {
+      var parked = h.park(who);
+      if (parked === false) { h.setOwner(null); return false; }
+      h.dropOwner(who);
+      h.setOwner(null);
+      return true;
+    });
+    refreshUi();
+    return ok;
+  }
+
+  /* The app's toast (shown with the "show" class, like the player's own messages). */
+  function toast(text, ms) {
+    var el = document.getElementById('echo-toast');
+    if (!el || !text) return;
+    el.textContent = text;
+    el.classList.toggle('long', text.length > 40);   /* wraps onto two lines (echo11-web.css) */
+    el.hidden = false;
+    requestAnimationFrame(function () { el.classList.add('show'); });
+    clearTimeout(state.toastT);
+    state.toastT = setTimeout(function () {
+      el.classList.remove('show');
+      setTimeout(function () { el.hidden = true; el.classList.remove('long'); }, 240);
+    }, ms || 5200);
+  }
+
+  /* The account refused the data itself (a database rule), not the network or the server. */
+  function dataError(err) {
+    var c = String(err && err.code || '');
+    return /^2[23]/.test(c) || c === '54000';
+  }
+
+  /* Upload every entry the account has not accepted yet. The row key is the entry id, so a
+     retry or a second device sends the same row again instead of a new one. Uploads run one
+     at a time. If a batch is refused for a data reason, the rows go one by one: a row the
+     account still refuses is marked and kept on this device, the rest go through. Network
+     and server errors keep the normal retry. */
+  function pushHistory() {
+    var run = function () {
+      var id = uid();
+      var h = H();
+      if (!id || !state.client || state.signingOut || !h) return;
+      var box = h.outbox(id);
+      if (!box.length) return;
+      var chunks = [];
+      for (var i = 0; i < box.length; i += 200) chunks.push(box.slice(i, i + 200));
+      return chunks.reduce(function (p, part) {
+        return p.then(function () { return pushPart(h, id, part, false); });
+      }, Promise.resolve());
+    };
+    var next = (state.pushP || Promise.resolve()).catch(function () {}).then(run);
+    state.pushP = next;
+    return next;
+  }
+
+  function pushPart(h, id, part, single) {
+    if (state.signingOut || uid() !== id) return Promise.resolve();
+    var snap = part.map(function (e) { return { id: e.id, upd: e.upd }; });
+    return state.client.from('listening_history')
+      .upsert(part.map(function (e) { return h.toRow(e, id); }), { onConflict: 'user_id,client_key' })
+      .then(check)
+      .then(function () { if (!state.signingOut) quiet(function () { h.ack(snap); }); }, function (err) {
+        if (!dataError(err)) throw err;
+        if (single) {
+          var why = String(err.code) === '54000' ? 'limit' : 'data';
+          quiet(function () { h.markRejected([part[0].id], why); });
+          track('sync_error', { reason: why === 'limit' ? 'limit' : 'rejected' });
+          return why;
+        }
+        /* one by one; once the account limit is reached, the rest wait without more requests */
+        var full = false;
+        return part.reduce(function (p, e) {
+          return p.then(function () {
+            /* the account is full: a session it already has can still be updated, a new one waits */
+            if (full && !e.syn) { quiet(function () { h.markRejected([e.id], 'limit'); }); return; }
+            return pushPart(h, id, [e], true).then(function (why) { if (why === 'limit') full = true; });
+          });
+        }, Promise.resolve());
       });
-    }, Promise.resolve());
   }
 
   /* The newest 500 rows join the device list by id. Nothing on the device is replaced unless
@@ -304,7 +380,7 @@
     var h = H();
     if (!id || !state.client || state.signingOut || !h) return Promise.resolve();
     return state.client.from('listening_history')
-      .select('client_key,name,hz,category,minutes,listened_seconds,planned_seconds,status,listened_at,ended_at', { count: 'exact' })
+      .select(HIST_COLS, { count: 'exact' })
       .order('listened_at', { ascending: false })
       .limit(h.CAP)
       .then(function (res) {
@@ -312,8 +388,58 @@
         if (state.signingOut || uid() !== id) return;
         quiet(function () { h.merge(res.data || [], id, res.count); });
         state.pulledAt = Date.now();
+        return pullSummary(id);
       });
   }
+
+  /* Totals and streaks over the whole account, by the person's own calendar day
+     (listening_summary, migration 0003). If the function is not there yet, the count from
+     the pull is kept and nothing fails. */
+  function pullSummary(id) {
+    var h = H();
+    if (!state.client || typeof state.client.rpc !== 'function' || !h) return Promise.resolve();
+    var tz = 'UTC';
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) {}
+    return Promise.resolve(state.client.rpc('listening_summary', { tz: tz })).then(function (res) {
+      if (!res || res.error || state.signingOut || uid() !== id) return;
+      var row = Array.isArray(res.data) ? res.data[0] : res.data;
+      if (row && row.sessions != null) quiet(function () { h.setSummary(id, row); });
+    }, function () {});
+  }
+
+  var HIST_COLS = 'client_key,name,hz,category,minutes,listened_seconds,planned_seconds,status,listened_at,ended_at';
+
+  /* Profile → History, "Show earlier sessions" past what this device keeps: the next 200 rows
+     from the account, newest first. Held in memory only; the device list stays at 500. */
+  function loadEarlier() {
+    var id = uid();
+    var h = H();
+    if (!id || !state.client || !h || state.earlierDone === id) return Promise.resolve(0);
+    if (state.earlierP) return state.earlierP;
+    if (state.earlierFor !== id) { state.earlierFor = id; state.earlierFrom = h.CAP; }
+    var from = state.earlierFrom;
+    state.earlierP = state.client.from('listening_history')
+      .select(HIST_COLS)
+      .order('listened_at', { ascending: false })
+      .range(from, from + 199)
+      .then(function (res) {
+        check(res);
+        if (uid() !== id) return 0;
+        var rows = res.data || [];
+        state.earlierFrom = from + rows.length;
+        if (rows.length < 200) state.earlierDone = id;
+        return h.addEarlier(rows, id);
+      })
+      .catch(function () { return 0; })
+      .then(function (n) { state.earlierP = null; return n; });
+    return state.earlierP;
+  }
+  root.__echoLoadEarlier = loadEarlier;
+  root.__echoCanLoadEarlier = function () {
+    var h = H();
+    if (!signedInNow() || !state.client || !h || state.earlierDone === uid()) return false;
+    return h.total() > h.visible().length + h.earlier().length;
+  };
 
   function savedLog() {
     var log = readLocal('echo:savedLog', null);
@@ -347,7 +473,13 @@
       var m = mergeSaved(savedLog(), res.data, readLocal('echo:saved', []));
       writeLocal('echo:saved', m.names);
       writeLocal('echo:savedLog', m.log);
-      var rows = Object.keys(m.log).map(function (name) {
+      /* send only what this device changed after the account's copy: a late answer can no
+         longer bring back a frequency another device removed */
+      var remote = {};
+      (res.data || []).forEach(function (r) { if (r && r.name) remote[r.name] = Date.parse(r.updated_at || '') || 0; });
+      var rows = Object.keys(m.log).filter(function (name) {
+        return remote[name] == null || m.log[name].t > remote[name];
+      }).map(function (name) {
         var when = new Date(Math.max(1, m.log[name].t)).toISOString();
         return { user_id: id, name: name, deleted_at: m.log[name].on ? null : when, updated_at: when };
       });
@@ -356,32 +488,54 @@
     });
   }
 
+  /* Resume point: each side keeps the time of its last change (echo:open.t on the device, the
+     time the device's resume point was cleared in echo:openGone). On sign-in the account is
+     read first and the newer one wins. Finishing a session writes a dated "nothing to resume"
+     row (no name) instead of deleting it, so an older device cannot bring a finished session
+     back. */
+  function resumeRow(id, open, t) {
+    var clamp = function (v) { v = Number(v) || 0; return Math.min(86400, Math.max(0, v)); };
+    return {
+      user_id: id,
+      name: open ? String(open.name).slice(0, 80) : null,
+      hz: open && open.hz ? String(open.hz).slice(0, 40) : null,
+      category: open && open.cat ? String(open.cat).slice(0, 40) : null,
+      elapsed: open ? clamp(open.elapsed) : 0,
+      session_seconds: open ? clamp(open.session) : 0,
+      updated_at: new Date(t || Date.now()).toISOString()
+    };
+  }
+
   function syncResume(merge) {
     var id = uid();
-    if (!id || state.signingOut) return Promise.resolve();
+    if (!id || !state.client || state.signingOut) return Promise.resolve();
     var open = readLocal('echo:open', null);
-    if (open && open.name) {
-      return state.client.from('resume_state').upsert({
-        user_id: id,
-        name: open.name,
-        hz: open.hz || null,
-        category: open.cat || null,
-        elapsed: Number(open.elapsed) || 0,
-        session_seconds: Number(open.session) || 0,
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'user_id' }).then(check);
-    }
-    if (!merge) return state.client.from('resume_state').delete().eq('user_id', id).then(check);
-    return state.client.from('resume_state').select('name,hz,category,elapsed,session_seconds').maybeSingle().then(function (res) {
+    if (open && !open.name) open = null;
+    var localT = open ? (+open.t || 0) : (+readLocal('echo:openGone', 0) || 0);
+    var send = function () {
+      if (!open && !localT) return;   /* nothing was ever played or cleared here */
+      return state.client.from('resume_state').upsert(resumeRow(id, open, localT || Date.now()), { onConflict: 'user_id' }).then(check);
+    };
+    if (!merge) return Promise.resolve().then(send);
+    return state.client.from('resume_state').select('name,hz,category,elapsed,session_seconds,updated_at').maybeSingle().then(function (res) {
       check(res);
-      if (state.signingOut || !res.data || !res.data.name) return;
-      writeLocal('echo:open', {
-        name: res.data.name,
-        hz: res.data.hz,
-        cat: res.data.category,
-        elapsed: Number(res.data.elapsed) || 0,
-        session: Number(res.data.session_seconds) || 0
-      });
+      if (state.signingOut || uid() !== id) return;
+      var r = res.data;
+      var rt = r ? Date.parse(r.updated_at || '') || 0 : 0;
+      if (r && rt >= localT) {
+        /* the account's resume point is newer: it wins on this device */
+        if (r.name) {
+          writeLocal('echo:open', {
+            name: r.name, hz: r.hz, cat: r.category,
+            elapsed: Number(r.elapsed) || 0, session: Number(r.session_seconds) || 0, t: rt
+          });
+        } else if (open) {
+          writeLocal('echo:open', null);
+          writeLocal('echo:openGone', rt);
+        }
+        return;
+      }
+      return send();
     });
   }
 
@@ -426,7 +580,13 @@
       state.retryN = 0;
       clearTimeout(state.retryT);
       state.retryT = null;
-      setSync('synced');
+      /* "synced" only when nothing is held back: no refused session, nothing only in memory */
+      var t = trouble();
+      setSync(t.held || t.rejected || t.limit ? 'partial' : 'synced');
+      if (t.writeFailed && !t.held && !state.storageTold) {
+        state.storageTold = true;
+        msg('This browser could not store your last session (storage full or blocked). It was saved to your account.');
+      }
     }, function (err) {
       var off = offlineNow();
       setSync(off ? 'offline' : 'failed');
@@ -438,6 +598,15 @@
 
   /* After a failure: try again in 15 s, 1 min, then every 5 min. Offline waits for "online".
      Several jobs failing together schedule one retry; the delay grows only when a retry fails. */
+  function trouble() {
+    var h = H();
+    var id = uid();
+    if (!h || !id) return { held: 0, rejected: 0, limit: 0, writeFailed: 0 };
+    var hl = h.health(id);
+    var rj = h.rejectedCount(id);
+    return { held: hl.heldUnsent, rejected: rj.data, limit: rj.limit, writeFailed: hl.writeFailed };
+  }
+
   function laterRetry() {
     if (state.retryT) return;
     var n = state.retryN = (state.retryN || 0) + 1;
@@ -450,7 +619,7 @@
 
   function mergeThenPull() {
     var id = uid();
-    if (!id || state.signingOut) return Promise.resolve();
+    if (!id || state.signingOut || state.syncPaused) return Promise.resolve();
     if (state.mergedFor === id) { renderSlot(); return Promise.resolve(); }
     state.mergedFor = id;
     var h = H();
@@ -464,7 +633,7 @@
 
   /* Try again: the first merge if it never finished, else every change still waiting. */
   function retrySync() {
-    if (!state.session || !state.client || state.signingOut) return;
+    if (!state.session || !state.client || state.signingOut || state.syncPaused) return;
     if (!state.mergedFor) { mergeThenPull(); return; }
     var keys = Object.keys(state.dirty || {});
     if (keys.indexOf('echo:saved') < 0) keys.push('echo:saved');
@@ -503,14 +672,29 @@
     state.dirty[key] = 1;
     clearTimeout(state.timers[key]);
     state.timers[key] = setTimeout(function () {
-      if (!state.session || !state.client || state.applying || state.signingOut) return;
+      if (!state.session || !state.client || state.applying || state.signingOut || state.syncPaused) return;
       var job = jobFor(key);
       if (job) runSync(job).then(refreshUi).catch(function () {});
     }, 400);
   }
 
+  /* The browser refused to store a session: upload it now for a signed-in account, and say
+     so once. Analytics gets the reason only. */
+  if (H() && H().onHeld) H().onHeld(function (e) {
+    if (state.session && e && e.u === uid()) schedule('echo:history');
+    if (state.heldTold) return;
+    state.heldTold = true;
+    track('sync_error', { reason: 'storage' });
+    toast(state.session && e && e.u === uid()
+      ? 'This browser could not store your last session (storage full or blocked). Sending it to your account.'
+      : "This browser didn't let Echo.11 save your last session (storage full or blocked).");
+  });
+
   root.__echoOnStore = function (key) {
     if (key === 'echo:saved') { renderSavedSec(); if (!state.applying) noteSavedChange(); }
+    if (key === 'echo:open' && !state.applying && !state.signingOut && !readLocal('echo:open', null)) {
+      try { localStorage.setItem('echo:openGone', String(Date.now())); } catch (e) {}
+    }
     if (!state.session || state.applying || state.signingOut) return;
     if (key !== 'echo:history' && key !== 'echo:saved' && key !== 'echo:open' && key !== 'echo:breathDays') return;
     schedule(key);
@@ -611,8 +795,18 @@
       case 'syncing': return 'Syncing…';
       case 'offline': return 'Offline · ' + (waitingText() || 'changes are kept on this device') + ' and sync when you are back online';
       case 'failed': return 'Sync did not finish · ' + (waitingText() || 'your history is still on this device') + ' · trying again shortly';
+      case 'partial': return partialText();
       default: return 'Waiting to sync';
     }
+  }
+
+  function partialText() {
+    var t = trouble();
+    var parts = [];
+    if (t.limit) parts.push('Your account has reached its limit of 20,000 sessions. ' + (t.limit === 1 ? '1 newer session stays' : t.limit + ' newer sessions stay') + ' on this device');
+    if (t.rejected) parts.push(t.rejected + ' session' + (t.rejected === 1 ? '' : 's') + ' could not be saved to your account and stay' + (t.rejected === 1 ? 's' : '') + ' on this device');
+    if (t.held) parts.push(t.held + ' session' + (t.held === 1 ? '' : 's') + ' could not be stored on this device and ' + (t.held === 1 ? 'has' : 'have') + ' not reached your account yet');
+    return parts.join(' · ') || 'Synced with your account';
   }
 
   function waitingText() {
@@ -627,7 +821,7 @@
     line.setAttribute('data-sync', state.sync || 'pending');
     line.querySelector('.acct-sync-t').textContent = syncText() + (preview && state.sync === 'synced' ? ' (sample)' : '');
     var retry = slot.querySelector('#acct-retry');
-    if (retry) retry.hidden = !(state.sync === 'failed' || state.sync === 'offline');
+    if (retry) retry.hidden = !(state.sync === 'failed' || state.sync === 'offline' || (state.sync === 'partial' && trouble().held));
   }
 
   function renderSlot() {
@@ -700,6 +894,7 @@
         : sync === 'syncing' ? 'Signed in · syncing…'
         : sync === 'offline' ? 'Signed in · offline, will sync later'
         : sync === 'failed' ? 'Signed in · sync did not finish'
+        : sync === 'partial' ? 'Signed in · some sessions not saved to your account'
         : 'Signed in · waiting to sync';
     }
     var out = document.querySelector('#signout .sname');
@@ -959,8 +1154,7 @@
 
   function previewOnly() {
     Array.prototype.forEach.call(document.querySelectorAll('.hpsheet.open'), function (el) { if (el.id) closeSheet(el.id); });
-    var toast = document.getElementById('echo-toast');
-    if (toast) { toast.textContent = 'Preview only. Nothing was changed.'; toast.hidden = false; setTimeout(function () { toast.hidden = true; }, 2400); }
+    toast('Preview only. Nothing was changed.', 2400);
   }
 
   function lastUpload() {
@@ -972,14 +1166,46 @@
     ]).then(function () { clearTimeout(t); });
   }
 
-  function accountSignOut() {
+  /* Sign-out, in this order:
+     1. stop the player: its final save happens while the session still belongs to this account;
+     2. one more upload (up to 4 seconds);
+     3. set aside on this device whatever is still unsent;
+     4. clear the account from the device.
+     If step 3 fails (storage full), nothing is deleted: the sheet says so and offers
+     "Stay signed in" or "Sign out anyway". */
+  function accountSignOut(force) {
     if (preview) { previewOnly(); return Promise.resolve(); }
-    return lastUpload().then(signOutNow);
+    if (state.outBusy) return Promise.resolve();
+    state.outBusy = true;
+    try { if (typeof root.__echoStopPlayer === 'function') root.__echoStopPlayer(); } catch (e) {}
+    return lastUpload().then(function () {
+      var who = uid() || state.lastUid;
+      var h = H();
+      if (who && h && force !== true) {
+        var n = h.pendingCount(who);
+        var kept = n ? quiet(function () { return h.park(who); }) : 0;
+        if (n && kept === false) { outStorageNote(n); return; }
+      }
+      return signOutNow(force === true);
+    }).then(function () { state.outBusy = false; }, function () { state.outBusy = false; });
   }
 
-  function signOutNow() {
+  function outStorageNote(n) {
+    outPendingNote();
+    var p = document.getElementById('acct-out-pending');
+    var yes = document.getElementById('acct-out-yes');
+    var no = document.getElementById('acct-out-no');
+    if (p) { p.hidden = false; p.textContent = 'This device is out of storage space. ' + (n === 1 ? '1 session hasn\'t' : n + ' sessions haven\'t') + ' reached your account and can\'t be kept here. If you sign out now, ' + (n === 1 ? 'it is' : 'they are') + ' lost.'; }
+    if (yes) { yes.textContent = 'Sign out anyway'; yes.setAttribute('data-force', '1'); yes.classList.add('danger'); }
+    if (no) no.textContent = 'Stay signed in';
+    var sheet = document.getElementById('acct-outsheet');
+    if (sheet && sheet.hidden) openSheet('acct-outsheet');
+  }
+
+  function signOutNow(force) {
     var who = uid() || state.lastUid;
-    if (who && H() && !state.deleting) quiet(function () { H().park(who); });
+    try { if (typeof root.__echoStopPlayer === 'function') root.__echoStopPlayer(); } catch (e) {}
+    if (who && H() && !state.deleting && !force) quiet(function () { H().park(who); });
     if (H()) H().setOwner(null);
     state.lastUid = null;
     clearTimeout(state.retryT);
@@ -990,7 +1216,8 @@
     state.mergedFor = null;
     state.session = null;
     state.sync = null;
-    try { if (typeof window.__echoStopPlayer === 'function') window.__echoStopPlayer(); } catch (e) {}
+    state.earlierDone = null;
+    state.earlierFor = null;
     try { if (typeof clearListeningData === 'function') clearListeningData(); } catch (e) {}
     var out = state.client
       ? state.client.auth.signOut()
@@ -1016,6 +1243,11 @@
       p.id = 'acct-out-pending';
       yes.parentNode.insertBefore(p, yes);
     }
+    yes.textContent = 'Sign out';
+    yes.removeAttribute('data-force');
+    yes.classList.remove('danger');
+    var no = document.getElementById('acct-out-no');
+    if (no) no.textContent = 'Cancel';
     var h = H();
     var n = h && uid() ? h.pendingCount(uid()) : 0;
     p.hidden = !n;
@@ -1051,8 +1283,24 @@
         delNote('Could not reach your account. Nothing was deleted. Please try again.');
         return null;
       }
-      if (!r.result.ok && r.result.reason === 'server_key_missing') {
-        delNote('The history saved to this account is removed. The sign-in itself stays until the server key is set. This device is cleared.');
+      if (!r.result.ok) {
+        /* the history is gone from the account, but the sign-in (and its email) is not: say so,
+           stay signed in so "Try again" can finish it, and send nothing more to the account */
+        state.deleting = false;
+        state.syncPaused = true;
+        delNote('Your listening history was deleted from your account. Your sign-in could not be removed yet, so you are still signed in. Try again, or contact us through ');
+        var note = document.getElementById('acct-del-note');
+        if (note) {
+          var a = document.createElement('a');
+          a.href = 'legal/support.html';
+          a.textContent = 'the Support page';
+          a.style.color = 'inherit';
+          note.appendChild(a);
+          note.appendChild(document.createTextNode('.'));
+        }
+        var yes = document.getElementById('acct-del-yes');
+        if (yes) yes.textContent = 'Try again';
+        return null;
       }
       if (H()) H().removeParked(id);
       return signOutNow().then(function () {
@@ -1099,7 +1347,7 @@
     var outNo = document.getElementById('acct-out-no');
     var delYes = document.getElementById('acct-del-yes');
     var delNo = document.getElementById('acct-del-no');
-    if (outYes) outYes.addEventListener('click', accountSignOut);
+    if (outYes) outYes.addEventListener('click', function () { accountSignOut(outYes.getAttribute('data-force') === '1'); });
     if (outNo) outNo.addEventListener('click', function () { closeSheet('acct-outsheet'); });
     if (delYes) delYes.addEventListener('click', accountDelete);
     if (delNo) delNo.addEventListener('click', function () { closeSheet('acct-delsheet'); });

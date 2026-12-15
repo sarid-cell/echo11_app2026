@@ -2,6 +2,7 @@
 -- The free Supabase plan is enough. No extra extensions.
 -- Logged-out visitors (anon) have no policy, so the API returns nothing for them.
 -- Another signed-in user fails the user_id = auth.uid() check.
+-- Safe to run twice: each policy is dropped (if present) before it is created.
 
 create table if not exists public.listening_history (
   id uuid primary key default gen_random_uuid(),
@@ -63,18 +64,21 @@ grant select, insert, update, delete on table public.resume_state to authenticat
 grant select, insert, update, delete on table public.breath_streak to authenticated;
 
 -- listening_history
+drop policy if exists listening_history_select_own on public.listening_history;
 create policy listening_history_select_own
   on public.listening_history
   for select
   to authenticated
   using (user_id = auth.uid());
 
+drop policy if exists listening_history_insert_own on public.listening_history;
 create policy listening_history_insert_own
   on public.listening_history
   for insert
   to authenticated
   with check (user_id = auth.uid());
 
+drop policy if exists listening_history_update_own on public.listening_history;
 create policy listening_history_update_own
   on public.listening_history
   for update
@@ -82,6 +86,7 @@ create policy listening_history_update_own
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
 
+drop policy if exists listening_history_delete_own on public.listening_history;
 create policy listening_history_delete_own
   on public.listening_history
   for delete
@@ -89,18 +94,21 @@ create policy listening_history_delete_own
   using (user_id = auth.uid());
 
 -- bookmarks
+drop policy if exists bookmarks_select_own on public.bookmarks;
 create policy bookmarks_select_own
   on public.bookmarks
   for select
   to authenticated
   using (user_id = auth.uid());
 
+drop policy if exists bookmarks_insert_own on public.bookmarks;
 create policy bookmarks_insert_own
   on public.bookmarks
   for insert
   to authenticated
   with check (user_id = auth.uid());
 
+drop policy if exists bookmarks_update_own on public.bookmarks;
 create policy bookmarks_update_own
   on public.bookmarks
   for update
@@ -108,6 +116,7 @@ create policy bookmarks_update_own
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
 
+drop policy if exists bookmarks_delete_own on public.bookmarks;
 create policy bookmarks_delete_own
   on public.bookmarks
   for delete
@@ -115,18 +124,21 @@ create policy bookmarks_delete_own
   using (user_id = auth.uid());
 
 -- resume_state
+drop policy if exists resume_state_select_own on public.resume_state;
 create policy resume_state_select_own
   on public.resume_state
   for select
   to authenticated
   using (user_id = auth.uid());
 
+drop policy if exists resume_state_insert_own on public.resume_state;
 create policy resume_state_insert_own
   on public.resume_state
   for insert
   to authenticated
   with check (user_id = auth.uid());
 
+drop policy if exists resume_state_update_own on public.resume_state;
 create policy resume_state_update_own
   on public.resume_state
   for update
@@ -134,6 +146,7 @@ create policy resume_state_update_own
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
 
+drop policy if exists resume_state_delete_own on public.resume_state;
 create policy resume_state_delete_own
   on public.resume_state
   for delete
@@ -141,18 +154,21 @@ create policy resume_state_delete_own
   using (user_id = auth.uid());
 
 -- breath_streak
+drop policy if exists breath_streak_select_own on public.breath_streak;
 create policy breath_streak_select_own
   on public.breath_streak
   for select
   to authenticated
   using (user_id = auth.uid());
 
+drop policy if exists breath_streak_insert_own on public.breath_streak;
 create policy breath_streak_insert_own
   on public.breath_streak
   for insert
   to authenticated
   with check (user_id = auth.uid());
 
+drop policy if exists breath_streak_update_own on public.breath_streak;
 create policy breath_streak_update_own
   on public.breath_streak
   for update
@@ -160,6 +176,7 @@ create policy breath_streak_update_own
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
 
+drop policy if exists breath_streak_delete_own on public.breath_streak;
 create policy breath_streak_delete_own
   on public.breath_streak
   for delete
