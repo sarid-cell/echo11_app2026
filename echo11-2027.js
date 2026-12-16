@@ -3,6 +3,130 @@
    Presentation only. Playback, history, sync, consent and analytics stay in the
    existing scripts; this file calls their public hooks (showView,
    __echoOpenPlayer, __echoStopPlayer, EchoHistory) and mirrors their state. */
+
+/* EchoStats: the one place that turns listening history into figures and sentences.
+   Home's Mission log, the Profile hub and Insights all read from here, so the same
+   period and the same data always give the same numbers on every screen.
+   Pure: no DOM, no storage writes, and the clock can be passed in (tests use a fixed one).
+   Rules (checkpoint 4 review):
+   - "This week" is local Monday 00:00 to now, as the app's weekly minutes already use.
+     "Last 30 days" is rolling. "All time" is everything this device holds.
+   - Seconds are summed first and rounded once.
+   - A start-time pattern is described only from 5 sessions on 3 different local dates.
+   - A 3-hour window is named only when it holds more than half of the sessions and no
+     other, separate window does as well. Otherwise: "Start times varied". */
+(function (root) {
+  'use strict';
+  var MIN_N = 5, MIN_DAYS = 3, WIN = 3;
+  var LABEL = { week: 'This week', month: 'Last 30 days', all: 'All time' };
+  function secs(e) { return e && e.sec > 0 ? e.sec : e && e.min > 0 ? e.min * 60 : 0; }
+  function dayKey(ts) { var d = new Date(ts); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+  function hh(n) { return (n < 10 ? '0' : '') + n + ':00'; }
+  function period(key, now) {
+    now = now == null ? Date.now() : now;
+    var from = 0;
+    if (key === 'week') {
+      var d = new Date(now);
+      d = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+      from = d.getTime();
+    } else if (key === 'month') from = now - 30 * 864e5;
+    else key = 'all';
+    return { key: key, from: from, to: now, label: LABEL[key] };
+  }
+  /* the busiest 3-hour window, only when it is a clear majority and unambiguous */
+  function startWindow(hours, n) {
+    var best = 0, i, c, counts = [];
+    for (i = 0; i < 24; i++) {
+      c = 0;
+      for (var k = 0; k < WIN; k++) c += hours[(i + k) % 24];
+      counts.push(c);
+      if (c > best) best = c;
+    }
+    if (!n || best * 2 <= n) return null;
+    /* windows holding the same top count must be one unbroken run of start hours
+       (the same cluster seen from neighbouring starts); otherwise the result is ambiguous */
+    var tops = [];
+    for (i = 0; i < 24; i++) if (counts[i] === best) tops.push(i);
+    if (tops.length === 24) return null;
+    var first = tops[0];
+    if (tops.length > 1) {
+      /* find the start of the circular run */
+      for (i = 0; i < tops.length; i++) if (counts[(tops[i] + 23) % 24] !== best) { first = tops[i]; break; }
+      for (i = 0; i < tops.length; i++) if (counts[(first + i) % 24] !== best) return null;
+    }
+    var start = (first + Math.floor((tops.length - 1) / 2)) % 24;
+    return { start: start, end: (start + WIN) % 24, count: best, hours: [start, (start + 1) % 24, (start + 2) % 24] };
+  }
+  function compute(list, key, now) {
+    var p = period(key, now), total = 0, days = {}, hours = [], played = {}, n = 0;
+    for (var i = 0; i < 24; i++) hours.push(0);
+    (list || []).forEach(function (e) {
+      if (!e || !(e.ts >= p.from) || e.ts > p.to) return;
+      var s = secs(e), d = new Date(e.ts);
+      n++; total += s;
+      days[dayKey(e.ts)] = 1;
+      hours[d.getHours()]++;
+      if (e.name) played[e.name] = (played[e.name] || 0) + s;
+    });
+    var nd = Object.keys(days).length, enough = n >= MIN_N && nd >= MIN_DAYS;
+    var win = enough ? startWindow(hours, n) : null;
+    return {
+      period: p, label: p.label, sessions: n, seconds: total, minutes: Math.round(total / 60), days: nd,
+      hours: hours, played: played, enough: enough, window: win,
+      pattern: !n ? 'none' : !enough ? 'few' : win ? 'window' : 'varied'
+    };
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  /* one sentence about start times, the same wording everywhere */
+  function sentence(r) {
+    if (r.pattern === 'window') return r.window.count + ' of ' + r.sessions + ' sessions started between ' + hh(r.window.start) + ' and ' + hh(r.window.end) + '.';
+    if (r.pattern === 'varied') return 'Start times varied across ' + plural(r.sessions, 'session', 'sessions') + '. No 3-hour window held more than half.';
+    if (r.pattern === 'few') return plural(r.sessions, 'session', 'sessions') + ' on ' + plural(r.days, 'day', 'days') + '. A start-time pattern is described from 5 sessions on 3 different days.';
+    return 'No sessions in this period.';
+  }
+  /* screen-reader summary of the 24-hour chart */
+  function chartText(r) {
+    var parts = [];
+    r.hours.forEach(function (v, h) { if (v) parts.push(plural(v, 'session', 'sessions') + ' at ' + hh(h)); });
+    return 'Start times, ' + r.label.toLowerCase() + ': ' + (parts.length ? parts.join(', ') : 'none') + '. ' + sentence(r);
+  }
+  function duration(s) {
+    var m = Math.round(s / 60);
+    if (m < 60) return m + ' min';
+    var h = Math.floor(m / 60), r = m % 60;
+    return h + 'h' + (r ? ' ' + (r < 10 ? '0' : '') + r : '');
+  }
+  /* the sessions this person can see: on the device plus any older ones read from the account */
+  function entries(H) {
+    H = H || root.EchoHistory;
+    if (!H) return [];
+    var v = [];
+    try { v = (H.visible ? H.visible() : H.withMoods()).concat(H.earlier ? H.earlier() : []); } catch (e) {}
+    var seen = {};
+    return v.filter(function (e) { if (!e || !e.id) return !!e; if (seen[e.id]) return false; seen[e.id] = 1; return true; });
+  }
+  /* how many counted sessions are known only as a total (trimmed summary or account total) */
+  function hidden(H, list) {
+    H = H || root.EchoHistory;
+    if (!H || !H.total) return 0;
+    return Math.max(0, H.total() - list.length);
+  }
+  /* figures for a period may be incomplete when some sessions are known only as a total */
+  function partial(H, list, key, now) {
+    var miss = hidden(H, list);
+    if (!miss) return 0;
+    if (key === 'all') return miss;
+    var p = period(key, now), oldest = Infinity;
+    list.forEach(function (e) { if (e && e.ts < oldest) oldest = e.ts; });
+    var rd = H && H.rollupDays ? H.rollupDays() : [];
+    for (var i = 0; i < rd.length; i++) if (rd[i] + 864e5 > p.from) return miss;
+    return oldest > p.from ? miss : 0;
+  }
+  root.EchoStats = { MIN_N: MIN_N, MIN_DAYS: MIN_DAYS, period: period, compute: compute, sentence: sentence,
+    chartText: chartText, duration: duration, entries: entries, hidden: hidden, partial: partial, startWindow: startWindow };
+})(window);
+
 (function () {
   'use strict';
   var device = document.querySelector('.device');
@@ -188,8 +312,31 @@
   var begin = $('begin-signal'), busy = false;
   /* write only on change: the observer below watches this subtree */
   function setText(id, t) { var el = $(id); if (el && el.textContent !== t) el.textContent = t; }
+  /* One playback control on Home: while a session is live (the mini player exists) the card
+     mirrors it - "Now playing" with Pause, then "Resume" after Pause - and the mini player is
+     not shown on Home. With nothing live the card is the recommendation, or Resume for a
+     session saved on this device. */
+  var mini = $('miniplayer'), pp = $('u-rec-pp');
+  function liveState() { return mini && !mini.hidden ? (mini.classList.contains('playing') ? 'playing' : 'paused') : ''; }
+  function paintLive(st) {
+    var name = ($('mini-name') || {}).textContent || '', f = byName(name), time = ($('mini-time') || {}).textContent || '';
+    var mode = f && f.cat === 'tone' ? 'Any speaker' : 'Headphones';
+    setText('u-rec-tag', st === 'playing' ? 'Now playing' : 'Resume');
+    setText('u-rec-name', name);
+    var se = $('u-rec-sub'), subKey = 'live|' + time + '|' + mode;
+    if (se.getAttribute('data-k') !== subKey) { se.setAttribute('data-k', subKey); se.innerHTML = esc(time) + ' · ' + (mode === 'Headphones' ? HP : SPK) + ' ' + mode; }
+    if (f) { var im = $('u-rec-img'), src = thumb(f); if (im.getAttribute('src') !== src) im.setAttribute('src', src); }
+    var al = (st === 'playing' ? 'Now playing: ' : 'Paused: ') + name + '. Open player';
+    if (begin.getAttribute('aria-label') !== al) begin.setAttribute('aria-label', al);
+    if (begin.getAttribute('data-live') !== st) begin.setAttribute('data-live', st);
+    if (pp) { pp.hidden = false; var pl = st === 'playing' ? 'Pause' : 'Resume'; if (pp.getAttribute('aria-label') !== pl) pp.setAttribute('aria-label', pl); pp.setAttribute('data-st', st); }
+  }
   function paintRec() {
     if (!begin || busy) return;
+    var st = liveState();
+    if (st) { busy = true; paintLive(st); busy = false; return; }
+    if (begin.hasAttribute('data-live')) { begin.removeAttribute('data-live'); $('u-rec-sub').removeAttribute('data-k'); }
+    if (pp && !pp.hidden) pp.hidden = true;
     busy = true;
     var label = ($('begin-label') || {}).textContent || '', hz = ($('begin-hz') || {}).textContent || '';
     var resume = begin.dataset.mode === 'resume', f, tag, name, sub;
@@ -217,6 +364,17 @@
     busy = false;
   }
   if (begin) {
+    /* a live session: the card opens the player instead of starting another session */
+    begin.addEventListener('click', function (e) {
+      if (!liveState()) return;
+      e.stopImmediatePropagation();
+      if ($('mini-open')) $('mini-open').click();
+    }, true);
+    if (pp) pp.addEventListener('click', function () { if ($('mini-play')) $('mini-play').click(); });
+    if (mini) {
+      new MutationObserver(paintRec).observe(mini, { attributes: true, attributeFilter: ['hidden', 'class'] });
+      ['mini-name', 'mini-time'].forEach(function (id) { if ($(id)) new MutationObserver(function () { if (liveState()) paintRec(); }).observe($(id), { childList: true, subtree: true, characterData: true }); });
+    }
     new MutationObserver(paintRec).observe(begin, { attributes: true, attributeFilter: ['data-mode'] });
     ['begin-label', 'begin-hz'].forEach(function (id) { if ($(id)) new MutationObserver(paintRec).observe($(id), { childList: true, subtree: true, characterData: true }); });
   }
@@ -224,21 +382,13 @@
   function paintLog() {
     var el = $('u-log-txt'), H = window.EchoHistory;
     if (!el) return;
-    var list = [];
-    try { list = H && H.visible ? H.visible() : []; } catch (e) {}
-    var now = new Date(), d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    d0.setDate(d0.getDate() - (d0.getDay() + 6) % 7);
-    var week = list.filter(function (e) { return e && e.ts >= d0.getTime(); });
-    var n = week.length;
-    if (!n) { el.textContent = list.length ? 'No sessions yet this week.' : 'Your log starts with your first session.'; return; }
-    var txt = n + (n === 1 ? ' session' : ' sessions') + ' this week';
-    if (n >= 3) {
-      var b = { mornings: 0, afternoons: 0, evenings: 0, nights: 0 };
-      week.forEach(function (e) { var h = new Date(e.ts).getHours(); b[h >= 5 && h < 12 ? 'mornings' : h >= 12 && h < 17 ? 'afternoons' : h >= 17 && h < 22 ? 'evenings' : 'nights']++; });
-      var top = Object.keys(b).sort(function (x, y) { return b[y] - b[x]; })[0];
-      if (b[top] / n >= 0.6) txt += ', mostly ' + top;
-    }
-    el.textContent = txt + '.';
+    /* same figures as Profile and Insights: EchoStats, this week = Monday to now */
+    var S = window.EchoStats, list = S.entries(H), r = S.compute(list, 'week');
+    var txt;
+    if (!r.sessions) txt = list.length ? 'No sessions yet this week.' : 'Your log starts with your first session.';
+    else if (r.pattern === 'window') txt = r.window.count + ' of ' + r.sessions + ' sessions this week started between ' + String(r.window.start).padStart(2, '0') + ':00 and ' + String(r.window.end).padStart(2, '0') + ':00.';
+    else txt = r.sessions + (r.sessions === 1 ? ' session' : ' sessions') + ' · ' + S.duration(r.seconds) + ' this week.' + (r.pattern === 'varied' ? ' Start times varied.' : '');
+    setText('u-log-txt', txt);
   }
   function paintHome() { paintEyebrow(); paintRec(); paintLog(); }
   var rh = window.__echoRenderHome;
@@ -286,10 +436,23 @@
     paintPlayer(); paintTimes();
   }
   var stop = $('u-stop');
+  /* Explicit Stop (player or the mini player's X) ends the session: the history entry is
+     saved by the engine (60 s rule unchanged), and the Resume offer is cleared the same way a
+     completed session clears it (echo:open removed; signed-in sync records "nothing to resume").
+     Interruptions (closing the tab, a call) still leave Resume in place. */
+  function clearResume() { try { localStorage.removeItem('echo:open'); localStorage.setItem('echo:plElapsed', '0'); } catch (e) {} }
+  var mclose = $('mini-close');
+  if (mclose) mclose.addEventListener('click', function () { setTimeout(function () { clearResume(); if (typeof window.__echoRenderHome === 'function') window.__echoRenderHome(); }, 0); });
   if (stop) stop.addEventListener('click', function () {
     if (typeof window.__echoStopPlayer === 'function') window.__echoStopPlayer();
-    if (typeof window.__overlayClosed === 'function') window.__overlayClosed();
+    clearResume();
     if (typeof window.__echoRenderHome === 'function') window.__echoRenderHome();
+    /* pop the player's history entry only once the player is hidden: the back handler
+       minimises a player that is still on screen, which used to bring back the mini player
+       and re-save the resume point of the session that had just ended */
+    setTimeout(function () {
+      if (typeof window.__overlayClosed === 'function') window.__overlayClosed();
+    }, 560);
   });
   /* ---------- S06 Dial: round window photo, Hz unit, Play ---------- */
   var dcard = $('dial-card'), dhz = $('dial-hz'), dplay = $('u-dial-play');
@@ -405,12 +568,6 @@
     };
     var hubTop = 0, fromRow = null, range = 'week';
     function EH() { return window.EchoHistory || null; }
-    function entries() {
-      var h = EH();
-      if (!h) return [];
-      var v = h.visible ? h.visible() : h.withMoods();
-      return v.concat(h.earlier ? h.earlier() : []);
-    }
     function savedNames() {
       try { var a = JSON.parse(localStorage.getItem('echo:saved') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
     }
@@ -418,72 +575,70 @@
       var h = EH();
       setText('u-pc-hist', String(h ? h.total() : 0));
       setText('u-pc-saved', String(savedNames().length));
+      hubStats();
     }
-    function secs(e) { return e.sec > 0 ? e.sec : (e.min || 0) * 60; }
-    function dur(s) {
-      var m = Math.round(s / 60);
-      if (m < 60) return m + ' min';
-      var h = Math.floor(m / 60), r = m % 60;
-      return h + 'h' + (r ? ' ' + (r < 10 ? '0' : '') + r : '');
+    /* Hub: three figures for one labelled period (this week), from EchoStats like Home and
+       Insights. The streak is not shown here; echo:streak and the history are left untouched. */
+    function hubStats() {
+      var el = $('prof-stats');
+      if (!el || !window.EchoStats) return;
+      var r = window.EchoStats.compute(window.EchoStats.entries(EH()), 'week');
+      var k = r.sessions + '|' + r.seconds + '|' + r.days;
+      if (el.getAttribute('data-k') === k && el.querySelector('.u-hubstats')) return;
+      el.setAttribute('data-k', k);
+      el.innerHTML = '<p class="u-hubper" id="u-hubper">This week <small>since Monday</small></p>'
+        + '<div class="u-hubstats" role="group" aria-labelledby="u-hubper">'
+        + '<div class="pstat"><span class="v">' + r.sessions + '</span><span class="k">' + (r.sessions === 1 ? 'Session' : 'Sessions') + '</span></div>'
+        + '<div class="pstat"><span class="v">' + durHtml(r.seconds) + '</span><span class="k">Listening time</span></div>'
+        + '<div class="pstat"><span class="v">' + r.days + '</span><span class="k">' + (r.days === 1 ? 'Active day' : 'Active days') + '</span></div></div>';
     }
+    /* renderProfile (index.html) rewrites #prof-stats with the older streak tiles; repaint after it */
+    if ($('prof-stats')) new MutationObserver(function () { if (!$('prof-stats').querySelector('.u-hubstats')) { $('prof-stats').removeAttribute('data-k'); hubStats(); } }).observe($('prof-stats'), { childList: true });
     function durHtml(s) {
       var m = Math.round(s / 60);
       if (m < 60) return m + '<small> min</small>';
       var h = Math.floor(m / 60), r = m % 60;
       return h + '<small>h</small>' + (r ? ' ' + (r < 10 ? '0' : '') + r : '');
     }
-    function hh(n) { return (n < 10 ? '0' : '') + n + ':00'; }
 
-    /* S19 · Insights: only what the device actually holds */
+    /* S19 · Insights: only what the device actually holds, computed by EchoStats */
+    var RANGES = [['week', 'This week'], ['month', 'Last 30 days'], ['all', 'All time']];
+    function statTiles(r) {
+      return '<div class="u-itiles">'
+        + '<div class="u-itile"><b>' + r.sessions + '</b><span>' + (r.sessions === 1 ? 'Session' : 'Sessions') + '</span></div>'
+        + '<div class="u-itile"><b>' + durHtml(r.seconds) + '</b><span>Listening time</span></div>'
+        + '<div class="u-itile"><b>' + r.days + '</b><span>' + (r.days === 1 ? 'Active day' : 'Active days') + '</span></div></div>';
+    }
+    function partialNote(miss, key) {
+      if (!miss) return '';
+      return '<p class="u-fine u-partial">Partial history: ' + miss + (miss === 1 ? ' older session is' : ' older sessions are')
+        + ' counted in your total of ' + (EH() ? EH().total() : miss) + ', but ' + (miss === 1 ? 'its date is' : 'their dates are')
+        + ' not on this device, so ' + (key === 'all' ? 'they are' : 'some may be') + ' missing from these figures.</p>';
+    }
     function renderInsights() {
       var box = $('u-ins');
       if (!box) return;
-      var all = entries(), now = Date.now();
-      var span = range === 'week' ? 7 : range === 'month' ? 30 : 0;
-      var list = span ? all.filter(function (e) { return e.ts >= now - span * 864e5; }) : all;
-      var total = 0, days = {}, hours = [], played = {};
-      for (var i = 0; i < 24; i++) hours.push(0);
-      list.forEach(function (e) {
-        var s = secs(e), d = new Date(e.ts);
-        total += s;
-        days[d.toDateString()] = 1;
-        hours[d.getHours()]++;
-        played[e.name] = (played[e.name] || 0) + s;
-      });
-      var seg = '<div class="u-seg" role="group" aria-label="Period">' + [['week', 'Week'], ['month', 'Month'], ['all', 'All']].map(function (r) {
-        return '<button type="button" data-range="' + r[0] + '" aria-pressed="' + (r[0] === range ? 'true' : 'false') + '">' + r[1] + '</button>';
+      var S = window.EchoStats, all = S.entries(EH()), r = S.compute(all, range), win = r.window;
+      var seg = '<div class="u-seg" role="group" aria-label="Period">' + RANGES.map(function (x) {
+        return '<button type="button" data-range="' + x[0] + '" aria-pressed="' + (x[0] === range ? 'true' : 'false') + '">' + x[1] + '</button>';
       }).join('') + '</div>';
-      var n = list.length, nd = Object.keys(days).length;
-      var tiles = '<div class="u-itiles">'
-        + '<div class="u-itile"><b>' + durHtml(total) + '</b><span>Listening</span></div>'
-        + '<div class="u-itile"><b>' + n + '</b><span>' + (n === 1 ? 'Session' : 'Sessions') + '</span></div>'
-        + '<div class="u-itile"><b>' + nd + '</b><span>' + (nd === 1 ? 'Day' : 'Days') + '</span></div></div>';
-      var cap, best = -1, bestN = 0;
-      if (n >= 5 && nd >= 3) {
-        for (var h = 0; h < 24; h++) {
-          var c = hours[h] + hours[(h + 1) % 24] + hours[(h + 2) % 24];
-          if (c > bestN) { bestN = c; best = h; }
-        }
-        cap = '<p class="u-icap">Most sessions start between ' + hh(best) + ' and ' + hh((best + 3) % 24) + '.</p>';
-      } else {
-        cap = '<p class="u-icap dim">' + (n ? 'Not enough listening yet to see a pattern. It appears after 5 sessions on 3 different days.' : 'No sessions in this period yet.') + '</p>';
-      }
-      var max = Math.max.apply(null, hours) || 1;
-      var bars = hours.map(function (v, h) {
-        var on = best >= 0 && (h === best || h === (best + 1) % 24 || h === (best + 2) % 24) && v > 0;
+      var head = '<h3 class="u-iperiod">' + r.label + (range === 'week' ? '<small>Since Monday</small>' : '') + '</h3>';
+      var max = Math.max.apply(null, r.hours) || 1;
+      var bars = r.hours.map(function (v, h) {
+        var on = win && win.hours.indexOf(h) >= 0 && v > 0;
         return '<i' + (on ? ' class="on"' : '') + ' style="height:' + Math.max(3, Math.round(v / max * 100)) + '%"></i>';
       }).join('');
-      var when = '<section class="u-icard" aria-label="When you listen"><h3 aria-hidden="true">When you listen</h3>'
+      var cap = '<p class="u-icap' + (r.pattern === 'window' ? '' : ' dim') + '">' + esc(S.sentence(r)) + '</p>';
+      var when = '<section class="u-icard" aria-labelledby="u-when-h"><h3 id="u-when-h">When you started</h3>'
+        + '<p class="u-sr">' + esc(S.chartText(r)) + '</p>'
         + '<div class="u-hist24" aria-hidden="true">' + bars + '</div>'
         + '<div class="u-haxis" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>' + cap + '</section>';
-      var top = Object.keys(played).sort(function (a, b) { return played[b] - played[a]; }).slice(0, 3);
-      var most = top.length ? '<section class="u-icard" aria-label="Most played"><h3 aria-hidden="true">Most played</h3><ol class="u-top">' + top.map(function (nm) {
+      var played = r.played, top = Object.keys(played).sort(function (a, b) { return played[b] - played[a]; }).slice(0, 3);
+      var most = top.length ? '<section class="u-icard" aria-labelledby="u-most-h"><h3 id="u-most-h">Most played</h3><ol class="u-top">' + top.map(function (nm) {
         var f = byName(nm) || {};
-        return '<li><img src="' + roundSrc(f.img || 'img/astro-rest.png') + '" alt="" width="34" height="34" loading="lazy" decoding="async" /><b>' + esc(nm) + '</b><span>' + dur(played[nm]) + '</span></li>';
+        return '<li><img src="' + roundSrc(f.img || 'img/astro-rest.png') + '" alt="" width="34" height="34" loading="lazy" decoding="async" /><b>' + esc(nm) + '</b><span>' + S.duration(played[nm]) + '</span></li>';
       }).join('') + '</ol></section>' : '';
-      var hT = EH() ? EH().total() : 0, foot = '';
-      if (hT > all.length) foot = '<p class="u-fine">These figures use the ' + all.length + ' sessions on this device. Your total of ' + hT + ' also counts older sessions kept only as a summary.</p>';
-      box.innerHTML = seg + tiles + when + most + foot;
+      box.innerHTML = seg + head + statTiles(r) + partialNote(S.partial(EH(), all, range), range) + when + most;
     }
     $('u-ins') && $('u-ins').addEventListener('click', function (e) {
       var b = e.target.closest('[data-range]');
