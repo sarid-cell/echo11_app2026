@@ -272,6 +272,17 @@
     };
   }
   if (dcard) new MutationObserver(paintDial).observe(dcard, { childList: true, attributes: true, attributeFilter: ['data-fname'] });
+  /* A long reason ("Tuned for you · Afternoons you come back to …") becomes a short
+     kicker plus a sentence. The text, and what a screen reader hears, stay the same. */
+  var dwhy = $('dial-why');
+  function paintWhy() {
+    if (!dwhy || dwhy.querySelector('.u-why-k')) return;
+    var html = dwhy.innerHTML, i = html.indexOf(' · ');
+    if (i < 0 || dwhy.textContent.length < 34) return;
+    dwhy.innerHTML = '<span class="u-why-k">' + html.slice(0, i) + '</span><span class="u-why-x"> · </span><span class="u-why-s">' + html.slice(i + 3) + '</span>';
+  }
+  if (dwhy) new MutationObserver(paintWhy).observe(dwhy, { childList: true });
+  paintWhy();
   if (dhz) new MutationObserver(paintHz).observe(dhz, { childList: true, characterData: true, subtree: true });
   if (dplay) dplay.addEventListener('click', function () { if (dcard) dcard.click(); });
   paintDial(); paintHz();

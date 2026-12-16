@@ -10,6 +10,7 @@ Playback, history and sync (Step H), saved frequencies, consent and analytics ar
 | Screen | Change |
 |---|---|
 | S06 Dial | Kicker ("Tuned for this afternoon · …"), large mono Hz with a separate unit, a fine ruler (minor ticks plus a longer tick at each band start), band words under the ruler, a round grayscale portrait, a serif name, a subtitle that says **Headphones** or **Any speaker** based on the audio mode, and two buttons: **Try another** and **Play**. Play uses the existing card action, so the headphones check and analytics (`place="dial"`) are unchanged. |
+| S06 reason line | A long personal reason ("Tuned for you · Afternoons you come back to Alpha Clarity — 2 sessions so far.") is shown as a short kicker with the sentence underneath. The text, and what a screen reader reads, are unchanged. |
 | S06 needle | It stays **white**, not aqua as drawn in S06, because of the approved rule that aqua appears only while sound is playing. |
 | S06 images | The Dial and the "Start here / Your echoes" row now load `img/round/*.webp` (400 px grayscale, about 15 KB each) in place of the original PNGs (up to 2 MB). The originals are untouched and still used by the player. |
 | S07 Gallery | Short lede, two lock screens per row (the third peeks in to show there are more), the name with a small download icon in place of the large Save buttons (the target is still 44 × 44 px with the same accessible label), and a mono count line. |

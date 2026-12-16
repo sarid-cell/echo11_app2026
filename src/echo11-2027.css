@@ -107,6 +107,9 @@ U #view-library .dial{margin:8px 0 0;padding:0;background:none;border:0;border-r
 U #view-library .dial-read{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:0 24px}
 U #view-library .dial-why{font-family:var(--mono);font-size:11px;font-weight:400;letter-spacing:.2em;text-transform:uppercase;color:var(--faint)}
 U #view-library .dial-why b{font-weight:500;color:var(--ink-2)}
+U #view-library .dial-why .u-why-k{display:block}
+U #view-library .dial-why .u-why-x{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+U #view-library .dial-why .u-why-s{display:block;max-width:30ch;margin:8px auto 0;font:400 13px/1.45 var(--ui);letter-spacing:0;text-transform:none;color:var(--muted)}
 U #view-library .dial-hz{font-family:var(--mono);font-size:60px;font-weight:300;letter-spacing:-.02em;line-height:1;color:var(--ink)}
 U #view-library .dial-hz .u-unit{font-size:22px;letter-spacing:0;margin-left:12px;color:var(--muted)}
 U #view-library .dial-scale{width:100%;margin-top:14px}
