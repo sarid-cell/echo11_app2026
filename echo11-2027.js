@@ -203,17 +203,40 @@
     return ia - ib;
   });
   var filter = 'all';
-  function setFilter(k) {
-    filter = k;
-    document.querySelectorAll('#view-listen .u-chip').forEach(function (c) { c.setAttribute('aria-pressed', String(c.dataset.filter === k)); });
-    var list = sorted.filter(function (f) { return inIntent(f, k); });
-    $('u-flist').innerHTML = list.map(row).join('');
-    var chip = document.querySelector('#view-listen .u-chip[data-filter="' + k + '"]');
-    $('u-count').textContent = k === 'all' ? '' : list.length + ' frequencies · ' + (chip ? chip.textContent : '');
-    if (chip && chip.scrollIntoView && k !== 'all') try { chip.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {}
+  /* Two filters that combine: what for (All / Focus / Calm / Sleep) and playback equipment
+     (Headphones / Any speaker, or neither). Equipment follows the audio itself: binaural needs
+     headphones and is never listed under Any speaker. An empty combination says why. */
+  var equip = '';
+  var EQ = { hp: 'Headphones', speaker: 'Any speaker' };
+  function setFilter(k, keepEquip) {
+    if (k === 'hp' || k === 'speaker') { filter = 'all'; equip = k; }
+    else { filter = k; if (!keepEquip) equip = ''; }
+    document.querySelectorAll('#view-listen .u-chip[data-filter]').forEach(function (c) { c.setAttribute('aria-pressed', String(c.dataset.filter === filter)); });
+    document.querySelectorAll('#view-listen .u-chip[data-equip]').forEach(function (c) { c.setAttribute('aria-pressed', String(c.dataset.equip === equip)); });
+    var list = sorted.filter(function (f) { return inIntent(f, filter) && (!equip || inIntent(f, equip)); });
+    var chip = document.querySelector('#view-listen .u-chip[data-filter="' + filter + '"]');
+    var what = filter === 'all' ? '' : chip ? chip.textContent : '';
+    var label = [what, EQ[equip] || ''].filter(Boolean).join(' · ');
+    if (list.length) $('u-flist').innerHTML = list.map(row).join('');
+    else {
+      var why = equip === 'speaker' ? 'All ' + what + ' frequencies here are binaural. Binaural beats only work with headphones, so none of them are listed for speakers.'
+        : 'No ' + what + ' frequencies need headphones; they all play on any speaker.';
+      $('u-flist').innerHTML = '<li class="u-fempty"><p><b>Nothing matches ' + esc(label) + '.</b> ' + esc(why) + '</p>'
+        + '<button type="button" class="u-fclear" data-clear="equip">Show all ' + esc(what) + '</button></li>';
+    }
+    $('u-count').textContent = label ? list.length + (list.length === 1 ? ' frequency · ' : ' frequencies · ') + label : '';
+    if (chip && chip.scrollIntoView && filter !== 'all') try { chip.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {}
   }
-  document.querySelectorAll('#view-listen .u-chip').forEach(function (c) {
-    c.addEventListener('click', function () { setFilter(c.dataset.filter); });
+  document.querySelectorAll('#view-listen .u-chip[data-filter]').forEach(function (c) {
+    c.addEventListener('click', function () { setFilter(c.dataset.filter, true); });
+  });
+  document.querySelectorAll('#view-listen .u-chip[data-equip]').forEach(function (c) {
+    c.addEventListener('click', function () { equip = equip === c.dataset.equip ? '' : c.dataset.equip; setFilter(filter, true); });
+  });
+  $('u-flist') && $('u-flist').addEventListener('click', function (e) {
+    if (!e.target.closest('.u-fclear')) return;
+    equip = ''; setFilter(filter, true);
+    var c = document.querySelector('#view-listen .u-chip[data-filter="' + filter + '"]'); if (c) c.focus();
   });
   setFilter('all');
   var sl = $('u-sleep-list');
@@ -291,6 +314,17 @@
     var pid = picked ? picked.getAttribute('data-pat') : '478', mm = pm ? parseInt(pm.getAttribute('data-min'), 10) || 3 : 3;
     brN = 0; brTotal = BR_PAT[pid] ? Math.floor(mm * 60 / BR_PAT[pid].sec) : 0;
   }, true);
+  /* keep the circle centred on the cue, wherever the stage sits (it moved nearer the controls) */
+  function placeBreath() {
+    var st = document.querySelector('#reset-run .u-br-stage'), run = $('reset-run');
+    if (!breathEl || !st || !run || run.hidden) return;
+    var host = breathEl.offsetParent; if (!host) return;
+    var r = st.getBoundingClientRect(), h = host.getBoundingClientRect();
+    var top = Math.round(r.top - h.top + r.height / 2 - breathEl.offsetHeight / 2);
+    breathEl.style.top = top + 'px'; breathEl.style.marginTop = '0';
+  }
+  if ($('reset-run')) new MutationObserver(function () { requestAnimationFrame(placeBreath); }).observe($('reset-run'), { attributes: true, attributeFilter: ['hidden'] });
+  window.addEventListener('resize', placeBreath);
   if (breathEl && window.MutationObserver) {
     new MutationObserver(function () { if (breathEl.dataset.phase === 'in' && breathEl.classList.contains('run')) brN++; brPaint(); }).observe(breathEl, { attributes: true, attributeFilter: ['data-phase'] });
     if (rCount) new MutationObserver(brPaint).observe(rCount, { childList: true, characterData: true, subtree: true });
@@ -305,8 +339,7 @@
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   function paintEyebrow() {
     var d = new Date(), h = d.getHours();
-    var word = h >= 5 && h < 11 ? 'Morning' : h >= 11 && h < 17 ? 'Day' : h >= 17 && h < 22 ? 'Evening' : 'Night';
-    setText('u-eyebrow', DAYS[d.getDay()] + ' · ' + String(h).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ' · ' + word + ' echo');
+    setText('u-eyebrow', DAYS[d.getDay()] + ' · ' + String(h).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'));
   }
   function byName(n) { for (var i = 0; i < FREQS.length; i++) if (FREQS[i].n === n) return FREQS[i]; return null; }
   var begin = $('begin-signal'), busy = false;
@@ -324,9 +357,9 @@
     setText('u-rec-tag', st === 'playing' ? 'Now playing' : 'Resume');
     setText('u-rec-name', name);
     var se = $('u-rec-sub'), subKey = 'live|' + time + '|' + mode;
-    if (se.getAttribute('data-k') !== subKey) { se.setAttribute('data-k', subKey); se.innerHTML = esc(time) + ' · ' + (mode === 'Headphones' ? HP : SPK) + ' ' + mode; }
+    if (se.getAttribute('data-k') !== subKey) { se.setAttribute('data-k', subKey); se.innerHTML = esc(time) + ' ' + (mode === 'Headphones' ? HP : SPK) + '<span class="u-sr"> ' + mode + '</span>'; }
     if (f) { var im = $('u-rec-img'), src = thumb(f); if (im.getAttribute('src') !== src) im.setAttribute('src', src); }
-    var al = (st === 'playing' ? 'Now playing: ' : 'Paused: ') + name + '. Open player';
+    var al = (st === 'playing' ? 'Now playing: ' : 'Paused: ') + name + ', ' + mode.toLowerCase() + '. Open player';
     if (begin.getAttribute('aria-label') !== al) begin.setAttribute('aria-label', al);
     if (begin.getAttribute('data-live') !== st) begin.setAttribute('data-live', st);
     if (pp) { pp.hidden = false; var pl = st === 'playing' ? 'Pause' : 'Resume'; if (pp.getAttribute('aria-label') !== pl) pp.setAttribute('aria-label', pl); pp.setAttribute('data-st', st); }
@@ -579,7 +612,18 @@
     }
     /* Hub: three figures for one labelled period (this week), from EchoStats like Home and
        Insights. The streak is not shown here; echo:streak and the history are left untouched. */
+    /* guest or member, as the account script reports it (#prof-state data-state); the founding
+       label is shown to signed-in members only. "Everything is open" becomes one line. */
+    function hubState() {
+      var st = $('prof-state'), acct = st && st.getAttribute('data-state') === 'signed_in' ? 'member' : 'guest';
+      if (view.getAttribute('data-acct') !== acct) view.setAttribute('data-acct', acct);
+      var m = $('membership'), h = $('sub-h');
+      if (m && h) { var open = h.textContent.trim() === 'Everything is open'; if (m.hasAttribute('data-open') !== open) m.toggleAttribute('data-open', open); }
+    }
+    if ($('prof-state')) new MutationObserver(hubState).observe($('prof-state'), { attributes: true, attributeFilter: ['data-state'] });
+    if ($('sub-h')) new MutationObserver(hubState).observe($('sub-h'), { childList: true, characterData: true, subtree: true });
     function hubStats() {
+      hubState();
       var el = $('prof-stats');
       if (!el || !window.EchoStats) return;
       var r = window.EchoStats.compute(window.EchoStats.entries(EH()), 'week');

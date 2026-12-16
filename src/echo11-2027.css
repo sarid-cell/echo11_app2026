@@ -501,3 +501,97 @@ U .u-rec-pp[data-st=playing] .pp-play,U .u-rec-pp[data-st=paused] .pp-pause{disp
 U .u-rec-pp[data-st=paused] svg{margin-left:2px}
 U .u-rec-pp:focus-visible{outline:2px solid #2DD4F0;outline-offset:3px}
 @media (max-width:360px){U .u-rec-pp{width:46px;height:46px}}
+
+/* ===== Checkpoint 4 corrections · visual hierarchy (preview) =====
+   Instrument Serif: major titles. Outfit: interface, 17px body, 14-15px secondary.
+   IBM Plex Mono: short labels only, 12-13px with less tracking.
+   Lighter graphite surfaces over Midnight. #2DD4F0 marks selected states and key links,
+   always with a second cue (shape, border, check or underline). Live playback keeps a stronger glow. */
+U{--surface:#171B21;--raised:#222831;--line:rgba(255,255,255,.12);--muted:#BEC4C8;--faint:#A0A8AE;--ink-2:#E2E5E7;--aqua:#2DD4F0}
+/* labels: 12-13px, lighter tracking */
+U .u-kicker,U .u-sec,U .u-eyebrow,U .u-rec-tag,U .u-log-k,U .u-count,U .u-itile span,U #view-profile .pstat .k,U .u-icard h3,U .u-note-k,U #view-library .dial-why,U #view-library .dword,U #view-science .sci-block .sb-k,U .u-pl-top,U .u-br-kick,U .u-br-sub,U #reset-done .reset-kick,U .auth-kick,U #view-profile[data-sub=history] .hrow[data-day]::before,U #view-gallery .lockreel-count{font-size:12.5px;letter-spacing:.08em}
+U .u-pl-mode,U .u-pl-pills .pl-amb{font-size:12px;letter-spacing:.08em}
+U .u-haxis{font-size:12px;letter-spacing:.02em}
+U #view-profile .pmeta{font-size:12.5px;letter-spacing:.06em}
+U .u-tabbar .tab .tlab{font-size:12.5px}
+U .u-tabbar .tab[aria-current=page],U .u-tabbar .tab[aria-current=page] svg{color:var(--aqua)}
+U .u-tabbar .tab[aria-current=page]{position:relative}
+U .u-tabbar .tab[aria-current=page]::before{content:"";position:absolute;top:0;left:50%;width:22px;height:3px;margin-left:-11px;border-radius:0 0 3px 3px;background:var(--aqua)}
+/* body and secondary text */
+U .u-lede{font-size:17px;line-height:1.5;max-width:36ch}
+U .u-note{font-size:15px}
+U .u-fine{font-size:14px;color:var(--muted)}
+U .u-row b,U .u-frow b,U .u-splay b,U .u-rec-name{font-size:18px}
+U .u-row>span>span,U .u-fmeta,U .u-splay small,U .u-rec-sub{font-size:14.5px;color:var(--muted)}
+U .u-icap{font-size:15px}
+U #view-profile .sname{font-size:17px}
+U #view-profile .sname small{font-size:14px}
+/* selected states: aqua plus a shape cue */
+U .u-chip{min-height:44px;font-size:15px;border-color:rgba(255,255,255,.18);color:var(--ink)}
+U .u-chip[aria-pressed=true]{background:rgba(45,212,240,.12);border:2px solid var(--aqua);color:#fff;font-weight:500;padding:0 15px}
+U .u-chip[aria-pressed=true]::before{content:"✓ ";color:var(--aqua)}
+U .u-chip svg{vertical-align:-3px}
+U .u-eq{padding-top:4px}
+U .u-eq .u-chip{display:inline-flex;align-items:center;gap:6px}
+U .u-eq .u-chip[aria-pressed=true]::before{content:"✓";margin-right:-2px}
+U .u-seg button[aria-current=page],U .u-ins .u-seg button[aria-pressed=true]{background:var(--raised);color:#fff;box-shadow:inset 0 -3px 0 var(--aqua)}
+U #view-breathe .u-chip[aria-checked=true]{background:rgba(45,212,240,.12);border:2px solid var(--aqua)}
+U #view-breathe .u-chip[aria-checked=true] b,U #view-breathe .u-chip[aria-checked=true] span{color:#fff}
+U #view-breathe .u-chip[aria-checked=true] b::before{content:"✓ ";color:var(--aqua)}
+/* key links */
+U .pl-why,U .u-sopen,U .u-fclear{color:var(--aqua)}
+U .pl-why svg{color:var(--aqua)}
+U .pl-why span,U .u-fclear{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+/* live playback: the stronger glow */
+U .player.playing .pl-play{box-shadow:0 0 0 2px var(--aqua),0 0 46px -4px rgba(45,212,240,.55)}
+/* Listen: honest empty result */
+U .u-fempty{padding:18px 0 8px;border:0!important}
+U .u-fempty p{margin:0;font-size:15px;line-height:1.55;color:var(--muted)}
+U .u-fempty b{display:block;margin-bottom:4px;font-weight:500;font-size:17px;color:var(--ink)}
+U .u-fclear{display:inline-flex;align-items:center;min-height:44px;margin-top:6px;padding:0;border:0;background:none;font:500 15px/1 var(--ui);cursor:pointer}
+/* Home: 84-96px tiles with 18px titles, flexible height, fewer decorative labels */
+U .u-intent{flex-direction:column;align-items:flex-start;justify-content:space-between;gap:10px;min-height:88px;padding:14px 16px;border-radius:18px;border-color:rgba(255,255,255,.12)}
+U .u-intent>svg{color:var(--ink-2)}
+U .u-it b{font-size:18px}
+U .u-it span{display:none}
+U #view-home .greet h1{font-size:46px}
+U .u-rec{min-height:92px}
+/* Gallery filter: available, visually secondary */
+U #view-gallery #gal-seg button{font-size:12.5px;letter-spacing:.06em;color:var(--faint)}
+U #view-gallery #gal-seg button.on{color:#fff;box-shadow:inset 0 -2px 0 var(--aqua)}
+/* Profile hub: "You", then a guest or member card */
+U .u-you{margin:6px 24px 14px;font-size:46px}
+U #view-profile .prof-head{margin:0 24px;padding:16px;border-radius:20px;background:var(--surface);border:1px solid var(--line)}
+U #view-profile .prof-av{width:64px;height:64px}
+U #view-profile .prof-id h2{font-family:var(--ui);font-weight:500;font-size:20px;line-height:1.2}
+U .u-guestline{margin:4px 0 0;font-size:15px;line-height:1.45;color:var(--muted)}
+U #view-profile[data-acct=guest] .pmeta,U #view-profile[data-acct=guest] #prof-state{display:none}
+U #view-profile[data-acct=member] .u-guestline{display:none}
+U #view-profile[data-acct=member] .prof-head{border-color:rgba(45,212,240,.35)}
+U #view-profile[data-acct=member] #prof-state .ps-dot{background:var(--aqua)}
+U #view-profile[data-acct=guest] .prof-av img{filter:grayscale(1);opacity:.85}
+U #membership[data-open] #sub-p,U #membership[data-open] .sub-k{display:none}
+U #membership[data-open]{padding:12px 16px}
+U #membership[data-open] #sub-h{margin:0;font-family:var(--ui);font-weight:400;font-size:15px;color:var(--muted)}
+U #membership[data-open] #sub-h::after{content:" during early access."}
+U #view-profile .pstat .v{font-size:30px}
+@media (max-width:360px){U .u-you{font-size:40px}U #view-profile .prof-av{width:54px;height:54px}U .u-row b,U .u-frow b,U .u-splay b,U .u-rec-name{font-size:17px}}
+/* Breathe: a quiet ice-blue centre, nearer the controls; Blackout stays black */
+U .resetscrim .bcore{background:radial-gradient(circle at 50% 42%,rgba(206,238,250,.42),rgba(150,214,238,.14) 58%,rgba(150,214,238,0) 74%);border-color:rgba(190,232,248,.38);box-shadow:0 0 80px rgba(150,214,238,.14)}
+U .u-br-orb i{background:radial-gradient(circle at 50% 42%,rgba(206,238,250,.32),rgba(150,214,238,.06) 70%);border-color:rgba(190,232,248,.3)}
+U #reset-run .u-br-kick{margin-bottom:auto}
+U #reset-run .u-br-stage{margin-top:0}
+U #reset-run .u-br-dots{margin-top:28px}
+@media (prefers-reduced-motion:reduce){
+U .resetscrim .breath .bcore,U .resetscrim .breath .bring{transform:none!important}
+U .resetscrim .breath[data-phase=in] .bcore,U .resetscrim .breath[data-phase=hold] .bcore{background:radial-gradient(circle at 50% 42%,rgba(206,238,250,.5),rgba(150,214,238,.18) 58%,rgba(150,214,238,0) 74%)}
+U .resetscrim .breath[data-phase=out] .bcore,U .resetscrim .breath[data-phase=holdout] .bcore{background:radial-gradient(circle at 50% 42%,rgba(206,238,250,.16),rgba(150,214,238,.05) 58%,rgba(150,214,238,0) 74%)}
+}
+/* figure labels: sentence case so they do not wrap in capitals */
+U #view-profile .pstat .k,U .u-itile span{font-family:var(--ui);font-size:13.5px;letter-spacing:0;text-transform:none;color:var(--muted)}
+/* live card: the sub line wraps under the name instead of running beneath the Pause button */
+U .u-rec[data-live]{padding-right:76px}
+U .u-rec[data-live] .begin-ico{display:none}
+U .u-rec[data-live] .u-rec-sub{flex-wrap:wrap;row-gap:2px}
+U .u-br-orb i{background:radial-gradient(circle at 50% 42%,rgba(214,242,252,.5),rgba(150,214,238,.12) 66%,rgba(150,214,238,.02) 80%);border-color:rgba(190,232,248,.4)}
+U .resetscrim .bcore{background:radial-gradient(circle at 50% 42%,rgba(214,242,252,.58),rgba(150,214,238,.2) 58%,rgba(150,214,238,0) 76%);border-color:rgba(190,232,248,.45);box-shadow:0 0 90px rgba(150,214,238,.2)}
