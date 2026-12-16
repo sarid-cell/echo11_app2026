@@ -242,3 +242,105 @@ U .u-pl-pills .pl-amb.on{color:var(--ink-2);border-color:rgba(255,255,255,.16)}
 U .u-pl-pills .pl-amb svg{width:15px;height:15px}
 U .pl-why{white-space:nowrap;font-size:14.5px}
 @media (max-width:360px){U .u-np{display:none}U .u-eyebrow{letter-spacing:.1em}U .u-rec-name{white-space:normal;font-size:16px}U .u-rec{gap:12px}U .u-rec .u-rec-photo{width:50px;height:50px}U .u-rec .begin-ico{width:46px;height:46px}U .u-rec-tag{letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}U #view-gallery .lock-tag{letter-spacing:.6px;padding:2px 5px}U #view-gallery .lock-name{column-gap:5px}}
+
+/* ==========================================================================
+   Checkpoint 3 · S01 intro · S02 welcome · S04 consent sheet · S12 Breathe · S13 session
+   ========================================================================== */
+
+/* ---------- S01 intro: first launch only, Skip, progress ---------- */
+U .splash{align-items:flex-end;padding-bottom:calc(env(safe-area-inset-bottom) + 76px)}
+U .splash-video{filter:grayscale(1)}
+U .splash .splash-mark{gap:14px}
+U .splash .splash-tag{font-size:11px;letter-spacing:.2em;max-width:34ch}
+U .splash .u-skip{position:absolute;z-index:4;top:calc(env(safe-area-inset-top) + 18px);right:18px;min-height:44px;padding:0 18px;border:0;border-radius:999px;background:rgba(28,29,31,.55);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#fff;font:500 14.5px/1 var(--ui);cursor:pointer}
+U .splash .u-skip:focus-visible{outline:2px solid #fff;outline-offset:3px}
+U .splash .u-intro-bar{position:absolute;z-index:4;left:28px;right:28px;bottom:calc(env(safe-area-inset-bottom) + 34px);height:2px;border-radius:2px;background:rgba(255,255,255,.2);overflow:hidden}
+U .splash .u-intro-bar i{display:block;height:100%;background:rgba(255,255,255,.9);transform-origin:0 50%;transform:scaleX(0)}
+U .splash.first .u-intro-bar i{animation:u-intro 5s linear forwards}
+@keyframes u-intro{to{transform:scaleX(1)}}
+U .splash.quick .u-skip,U .splash.quick .u-intro-bar,U .splash.boot-failed .u-skip,U .splash.boot-failed .u-intro-bar{display:none}
+@media (prefers-reduced-motion:reduce){U .splash .u-intro-bar{display:none}}
+
+/* ---------- S02 welcome ---------- */
+U .auth{background:#08090A}
+U .auth-statusbar{display:none}
+U .auth-bg{height:66%;min-height:480px;object-position:50% 18%;filter:grayscale(1) contrast(1.04)}
+U .auth-veil{height:66%;min-height:480px;background:linear-gradient(180deg,rgba(8,9,10,.34) 0%,rgba(8,9,10,0) 22%,rgba(8,9,10,0) 52%,rgba(8,9,10,.72) 80%,#08090A 100%)}
+U .auth-scrim{display:none}
+U .auth-brand{justify-content:center;height:auto;padding:calc(env(safe-area-inset-top) + 30px) 24px 0}
+U .auth-brand .wordmark.svgmark{height:17px;color:#fff}
+U .auth-inner{flex:1;padding:0 24px calc(env(safe-area-inset-bottom) + 26px)}
+U .auth-head{margin-top:auto;padding-top:120px}
+U .auth-kick{gap:0;margin-bottom:18px;font-weight:400;font-size:11px;letter-spacing:.24em;color:rgba(255,255,255,.62)}
+U .auth-kick .ln{display:none}
+U .auth-title{font-family:var(--serif);font-weight:400;font-size:50px;line-height:1;letter-spacing:-.01em;color:#fff}
+U .auth-sub{margin-top:16px;font-size:16px;line-height:1.5;color:rgba(255,255,255,.7);max-width:34ch}
+U .auth-providers{margin-top:28px}
+U .auth-submit{min-height:56px;border-radius:999px;background:#F2F2F0;border:0;color:#0A0B0C;font:500 16.5px/1 var(--ui);box-shadow:none}
+U .auth-legal{margin-top:18px;text-align:center;font-size:12.5px;line-height:1.6;color:rgba(255,255,255,.52)}
+U .auth-legal a{color:rgba(255,255,255,.72)}
+U .auth-provider.email,U .auth-provider.google{min-height:52px;border-radius:999px}
+
+/* ---------- S04 consent: a bottom sheet (the compact card stays while the mini player is up) ---------- */
+U .consentbar .u-cs-grab,U .consentbar .u-cs-icon,U .consentbar .u-cs-list,U .consentbar .u-cs-foot{display:none}
+U .consentbar:not(.cb-top){left:0;right:0;bottom:0;z-index:120;max-width:none;flex-direction:column;align-items:stretch;gap:0;padding:10px 24px calc(env(safe-area-inset-bottom) + 18px);border:0;border-top:1px solid rgba(255,255,255,.08);border-radius:28px 28px 0 0;background:#141516;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 -24px 60px rgba(0,0,0,.5);color:var(--ink)}
+U .consentbar:not(.cb-top) .u-cs-grab{display:block;width:40px;height:4px;margin:0 auto 18px;border-radius:4px;background:rgba(255,255,255,.18)}
+U .consentbar:not(.cb-top) .u-cs-icon{display:grid;place-items:center;width:44px;height:44px;margin-bottom:16px;border-radius:50%;background:rgba(255,255,255,.07);color:var(--ink)}
+U .consentbar:not(.cb-top) p{flex:none;font-size:15px;line-height:1.5;color:var(--muted)}
+U .consentbar:not(.cb-top) p b{display:block;margin-bottom:8px;font-family:var(--serif);font-weight:400;font-size:30px;line-height:1.05;color:var(--ink)}
+U .consentbar:not(.cb-top) p a{color:var(--ink);font-weight:500}
+U .consentbar:not(.cb-top) .u-cs-list{display:flex;flex-direction:column;gap:14px;margin:20px 0 22px;padding:0;list-style:none}
+U .consentbar .u-cs-list li{display:flex;gap:12px;align-items:flex-start}
+U .consentbar .u-cs-list svg{flex:none;margin-top:3px;color:var(--muted)}
+U .consentbar .u-cs-list li:first-child svg{color:var(--ink)}
+U .consentbar .u-cs-list span{font-size:13.5px;line-height:1.5;color:var(--muted)}
+U .consentbar .u-cs-list b{display:block;font-weight:500;font-size:15px;color:var(--ink)}
+U .consentbar:not(.cb-top) .cb-row{flex-direction:row;gap:10px}
+U .consentbar:not(.cb-top) .cb-btn{flex:1;height:52px;min-width:0;border-radius:999px;background:transparent;border:1px solid rgba(255,255,255,.16);color:var(--ink);font-weight:500;font-size:15.5px}
+U .consentbar:not(.cb-top) .u-cs-foot{display:block;margin:16px 0 0;text-align:center;font-size:12.5px;color:var(--faint)}
+
+/* ---------- S12 Breathe ---------- */
+U .u-br-card{position:relative;display:block;width:calc(100% - 48px);margin:0 24px 8px;padding:0;border-radius:24px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.035);color:var(--ink);text-align:left;cursor:pointer;font:inherit;overflow:hidden}
+U .u-br-orb{display:grid;place-items:center;height:118px;background:radial-gradient(60% 90% at 50% 50%,rgba(255,255,255,.05),transparent 70%);border-bottom:1px solid rgba(255,255,255,.06)}
+U .u-br-orb i{width:84px;height:84px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:radial-gradient(circle at 50% 40%,rgba(255,255,255,.08),rgba(255,255,255,.01) 70%);box-shadow:0 0 0 14px rgba(255,255,255,.025)}
+U .u-br-row{display:flex;align-items:center;gap:16px;padding:16px 18px 18px}
+U #view-breathe .u-chips{flex-wrap:wrap;overflow:visible}
+U #view-breathe .u-chip{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;min-height:56px;padding:10px 16px;border-radius:16px;text-align:left}
+U #view-breathe .u-chips.mins .u-chip{min-height:44px;border-radius:999px}
+U #view-breathe .u-chip b{font-weight:500;font-size:15px;color:var(--ink)}
+U #view-breathe .u-chip span{font-size:12.5px;color:var(--muted)}
+U #view-breathe .u-chip[aria-checked=true]{background:var(--ink);border-color:var(--ink)}
+U #view-breathe .u-chip[aria-checked=true] b,U #view-breathe .u-chip[aria-checked=true] span{color:var(--on-light)}
+U .u-br-tone{background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer;margin-top:18px}
+U .u-sw{flex:none;position:relative;width:46px;height:28px;border-radius:999px;background:rgba(255,255,255,.14);transition:background .2s}
+U .u-sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#C9CBCD;transition:transform .2s}
+U [aria-checked=true]>.u-sw{background:var(--ink)}
+U [aria-checked=true]>.u-sw::after{transform:translateX(18px);background:#141516}
+@media (prefers-reduced-motion:reduce){U .u-sw,U .u-sw::after{transition:none}}
+
+/* ---------- S13 session: Graphite Mist, the cue inside the circle ---------- */
+U .resetscrim{justify-content:flex-start;padding:0;background:radial-gradient(70% 46% at 50% 34%,#2A2C2F,#1C1D1F 70%)}
+U .resetscrim .breath{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 92px);width:300px;height:300px;margin:0 0 0 -150px}
+U .resetscrim .bring{border-color:rgba(255,255,255,.12)}
+U .resetscrim .bcore{width:200px;height:200px;background:radial-gradient(circle at 50% 38%,rgba(255,255,255,.07),rgba(255,255,255,0) 70%);border-color:rgba(255,255,255,.26);box-shadow:0 0 70px rgba(255,255,255,.04)}
+U #reset-run{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 28px) 24px calc(env(safe-area-inset-bottom) + 22px)}
+U #reset-run[hidden]{display:none}
+U .u-br-kick{font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--faint)}
+U .u-br-stage{display:flex;flex-direction:column;align-items:center;justify-content:center;height:300px;margin-top:50px}
+U #reset-run .reset-cue{margin:0;min-height:0;font-family:var(--serif);font-size:38px;line-height:1.05;letter-spacing:0;text-transform:none;color:var(--ink)}
+U .u-br-sub{margin:10px 0 0;font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+U #reset-run .reset-count,U #reset-run .reset-timer{display:none}
+U .u-br-dots{display:flex;gap:6px;margin-top:auto}
+U .u-br-dots i{width:16px;height:2px;border-radius:2px;background:rgba(255,255,255,.16)}
+U .u-br-dots i.on{background:var(--ink)}
+U .u-br-prog{margin:12px 0 0;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+U #reset-run .reset-actions{width:100%;margin-top:22px}
+U #reset-run .reset-btn{flex:1;height:52px;background:transparent;border:1px solid rgba(255,255,255,.16);color:var(--ink);font-weight:500;font-size:15.5px}
+U #reset-run .reset-btn.solid{background:transparent;color:var(--ink);border-color:rgba(255,255,255,.16)}
+U .u-br-safe{margin:16px 0 0;font-size:12.5px;line-height:1.5;color:var(--faint);text-align:center;max-width:32ch}
+U #reset-done .reset-kick{font-size:11px;letter-spacing:.2em;color:var(--faint)}
+U #reset-done h2{font-family:var(--serif);font-weight:400;font-size:40px;letter-spacing:0;color:var(--ink)}
+U #reset-done .reset-btn{min-height:52px;background:transparent;border:1px solid rgba(255,255,255,.16);color:var(--ink);font-weight:500}
+U #reset-done .reset-btn.solid{background:var(--ink);border-color:var(--ink);color:var(--on-light)}
+@media (max-height:700px){U .resetscrim .breath{top:calc(env(safe-area-inset-top) + 64px);width:250px;height:250px;margin-left:-125px}U .u-br-stage{height:250px;margin-top:22px}U .resetscrim .bcore{width:170px;height:170px}}
+U .u-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
