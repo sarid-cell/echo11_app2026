@@ -38,7 +38,7 @@ History, moods, sync, sign-out, deletion, consent and Google Analytics are reuse
 ## Checks
 
 - Regression suites, unit tests and the Google Analytics check: see the report.
-- New profile test: 40/40.
+- New profile test: 42/42 (an earlier draft said 40/40; see DESIGN-2027-CHECKPOINT4-CORRECTIONS.md).
 - axe (WCAG 2.1 AA) on the hub and all four sub-pages, guest and member: 0 violations.
 - 320 / 375 / 430 px: no sideways overflow, and no clipped numbers or names.
 

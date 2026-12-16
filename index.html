@@ -1163,6 +1163,6 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
 <!-- Player window: the ring mirrors the elapsed bar (#pl-fill); aqua only while sound plays (CSS).
      The mini player shows the same portrait in a small window. -->
 <script>!function(){var f=document.getElementById("pl-fill"),r=document.getElementById("pl-ring");if(f&&r&&window.MutationObserver){var u=function(){var w=parseFloat(f.style.width)||0;r.style.strokeDashoffset=String(100-Math.max(0,Math.min(100,w)))};new MutationObserver(u).observe(f,{attributes:!0,attributeFilter:["style"]}),u()}var im=document.getElementById("pl-photo-img"),orb=document.querySelector("#miniplayer .mini-orb");if(im&&orb&&window.MutationObserver){var o=function(){var src=im.currentSrc||im.getAttribute("src");src&&(orb.style.backgroundImage="url(\""+src.replace(/"/g,"")+"\")")};new MutationObserver(o).observe(im,{attributes:!0,attributeFilter:["src"]}),im.addEventListener("load",o),o()}}();</script>
-<script src="echo11-2027.js?v=f9c67d13"></script>
+<script src="echo11-2027.js?v=6ee95fcb"></script>
 </body>
 </html>

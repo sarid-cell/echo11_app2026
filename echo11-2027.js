@@ -359,7 +359,8 @@
     var se = $('u-rec-sub'), subKey = 'live|' + time + '|' + mode;
     if (se.getAttribute('data-k') !== subKey) { se.setAttribute('data-k', subKey); se.innerHTML = esc(time) + ' ' + (mode === 'Headphones' ? HP : SPK) + '<span class="u-sr"> ' + mode + '</span>'; }
     if (f) { var im = $('u-rec-img'), src = thumb(f); if (im.getAttribute('src') !== src) im.setAttribute('src', src); }
-    var al = (st === 'playing' ? 'Now playing: ' : 'Paused: ') + name + ', ' + mode.toLowerCase() + '. Open player';
+    /* the name starts with the visible text (tag, name, time) so voice control matches what is on screen */
+    var al = (st === 'playing' ? 'Now playing' : 'Resume') + ': ' + name + ', ' + time + ', ' + mode.toLowerCase() + '. Open player';
     if (begin.getAttribute('aria-label') !== al) begin.setAttribute('aria-label', al);
     if (begin.getAttribute('data-live') !== st) begin.setAttribute('data-live', st);
     if (pp) { pp.hidden = false; var pl = st === 'playing' ? 'Pause' : 'Resume'; if (pp.getAttribute('aria-label') !== pl) pp.setAttribute('aria-label', pl); pp.setAttribute('data-st', st); }
