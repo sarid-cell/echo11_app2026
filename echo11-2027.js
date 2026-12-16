@@ -39,6 +39,7 @@
     if (dest[0] === 'listen' && dest[1]) setFilter(dest[1]);
     else if (dest[0] === 'listen' && b.closest('.u-seg')) { /* keep the current filter */ }
     go(dest[0]);
+    if (dest[0] === 'profile' && dest[1] && window.echoProfile) window.echoProfile.open(dest[1], true);
   });
 
   /* ---------- frequencies: intent, band and playback route ---------- */
@@ -387,6 +388,224 @@
     if (!out || !body) return;
     var words = (body.textContent || '').trim().split(/\s+/).length;
     out.textContent = Math.max(1, Math.round(words / 220)) + ' min read';
+  })();
+
+  /* ---------- S17–S22 · Profile: hub ("You") and four sub-pages ----------
+     The sections keep their place in the markup. data-sub on #view-profile shows one of them;
+     with no data-sub the view is the hub. Nothing new is stored or sent anywhere. */
+  (function () {
+    var view = $('view-profile');
+    if (!view) return;
+    var tT = $('u-psub-t'), back = $('u-psub-back');
+    var SUBS = {
+      insights: { k: 'Mission log', t: 'Insights', l: 'Worked out on this device from your own listening.' },
+      history: { k: '', t: 'History', l: '' },
+      saved: { k: '', t: 'Saved', l: '' },
+      account: { k: '', t: 'Account & privacy', l: '' }
+    };
+    var hubTop = 0, fromRow = null, range = 'week';
+    function EH() { return window.EchoHistory || null; }
+    function entries() {
+      var h = EH();
+      if (!h) return [];
+      var v = h.visible ? h.visible() : h.withMoods();
+      return v.concat(h.earlier ? h.earlier() : []);
+    }
+    function savedNames() {
+      try { var a = JSON.parse(localStorage.getItem('echo:saved') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+    }
+    function counts() {
+      var h = EH();
+      setText('u-pc-hist', String(h ? h.total() : 0));
+      setText('u-pc-saved', String(savedNames().length));
+    }
+    function secs(e) { return e.sec > 0 ? e.sec : (e.min || 0) * 60; }
+    function dur(s) {
+      var m = Math.round(s / 60);
+      if (m < 60) return m + ' min';
+      var h = Math.floor(m / 60), r = m % 60;
+      return h + 'h' + (r ? ' ' + (r < 10 ? '0' : '') + r : '');
+    }
+    function durHtml(s) {
+      var m = Math.round(s / 60);
+      if (m < 60) return m + '<small> min</small>';
+      var h = Math.floor(m / 60), r = m % 60;
+      return h + '<small>h</small>' + (r ? ' ' + (r < 10 ? '0' : '') + r : '');
+    }
+    function hh(n) { return (n < 10 ? '0' : '') + n + ':00'; }
+
+    /* S19 · Insights: only what the device actually holds */
+    function renderInsights() {
+      var box = $('u-ins');
+      if (!box) return;
+      var all = entries(), now = Date.now();
+      var span = range === 'week' ? 7 : range === 'month' ? 30 : 0;
+      var list = span ? all.filter(function (e) { return e.ts >= now - span * 864e5; }) : all;
+      var total = 0, days = {}, hours = [], played = {};
+      for (var i = 0; i < 24; i++) hours.push(0);
+      list.forEach(function (e) {
+        var s = secs(e), d = new Date(e.ts);
+        total += s;
+        days[d.toDateString()] = 1;
+        hours[d.getHours()]++;
+        played[e.name] = (played[e.name] || 0) + s;
+      });
+      var seg = '<div class="u-seg" role="group" aria-label="Period">' + [['week', 'Week'], ['month', 'Month'], ['all', 'All']].map(function (r) {
+        return '<button type="button" data-range="' + r[0] + '" aria-pressed="' + (r[0] === range ? 'true' : 'false') + '">' + r[1] + '</button>';
+      }).join('') + '</div>';
+      var n = list.length, nd = Object.keys(days).length;
+      var tiles = '<div class="u-itiles">'
+        + '<div class="u-itile"><b>' + durHtml(total) + '</b><span>Listening</span></div>'
+        + '<div class="u-itile"><b>' + n + '</b><span>' + (n === 1 ? 'Session' : 'Sessions') + '</span></div>'
+        + '<div class="u-itile"><b>' + nd + '</b><span>' + (nd === 1 ? 'Day' : 'Days') + '</span></div></div>';
+      var cap, best = -1, bestN = 0;
+      if (n >= 5 && nd >= 3) {
+        for (var h = 0; h < 24; h++) {
+          var c = hours[h] + hours[(h + 1) % 24] + hours[(h + 2) % 24];
+          if (c > bestN) { bestN = c; best = h; }
+        }
+        cap = '<p class="u-icap">Most sessions start between ' + hh(best) + ' and ' + hh((best + 3) % 24) + '.</p>';
+      } else {
+        cap = '<p class="u-icap dim">' + (n ? 'Not enough listening yet to see a pattern. It appears after 5 sessions on 3 different days.' : 'No sessions in this period yet.') + '</p>';
+      }
+      var max = Math.max.apply(null, hours) || 1;
+      var bars = hours.map(function (v, h) {
+        var on = best >= 0 && (h === best || h === (best + 1) % 24 || h === (best + 2) % 24) && v > 0;
+        return '<i' + (on ? ' class="on"' : '') + ' style="height:' + Math.max(3, Math.round(v / max * 100)) + '%"></i>';
+      }).join('');
+      var when = '<section class="u-icard" aria-label="When you listen"><h3 aria-hidden="true">When you listen</h3>'
+        + '<div class="u-hist24" aria-hidden="true">' + bars + '</div>'
+        + '<div class="u-haxis" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>' + cap + '</section>';
+      var top = Object.keys(played).sort(function (a, b) { return played[b] - played[a]; }).slice(0, 3);
+      var most = top.length ? '<section class="u-icard" aria-label="Most played"><h3 aria-hidden="true">Most played</h3><ol class="u-top">' + top.map(function (nm) {
+        var f = byName(nm) || {};
+        return '<li><img src="' + roundSrc(f.img || 'img/astro-rest.png') + '" alt="" width="34" height="34" loading="lazy" decoding="async" /><b>' + esc(nm) + '</b><span>' + dur(played[nm]) + '</span></li>';
+      }).join('') + '</ol></section>' : '';
+      var hT = EH() ? EH().total() : 0, foot = '';
+      if (hT > all.length) foot = '<p class="u-fine">These figures use the ' + all.length + ' sessions on this device. Your total of ' + hT + ' also counts older sessions kept only as a summary.</p>';
+      box.innerHTML = seg + tiles + when + most + foot;
+    }
+    $('u-ins') && $('u-ins').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-range]');
+      if (!b || b.dataset.range === range) return;
+      range = b.dataset.range;
+      renderInsights();
+      var nb = $('u-ins').querySelector('[data-range="' + range + '"]');
+      if (nb) nb.focus();
+    });
+
+    /* S20 · History: a day label on the first row of each day (rows are rendered by the app) */
+    var WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    var MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    function dayLabel(part) {
+      if (part === 'Today' || part === 'Yesterday') return part;
+      var m = /^(\d+) days ago$/.exec(part);
+      if (!m) return part;
+      var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - parseInt(m[1], 10));
+      return parseInt(m[1], 10) <= 6 ? WD[d.getDay()] : d.getDate() + ' ' + MO[d.getMonth()];
+    }
+    function markDays() {
+      var list = $('hist-list');
+      if (!list) return;
+      var last = null;
+      list.querySelectorAll('.hrow').forEach(function (r) {
+        var sub = r.querySelector('.hsub'), part = sub ? (sub.textContent.split(' · ')[1] || '') : '';
+        var lab = part && part !== last ? dayLabel(part) : null;
+        if (lab) { if (r.getAttribute('data-day') !== lab) r.setAttribute('data-day', lab); }
+        else if (r.hasAttribute('data-day')) r.removeAttribute('data-day');
+        if (part) last = part;
+      });
+    }
+    if ($('hist-list')) new MutationObserver(function () { markDays(); counts(); }).observe($('hist-list'), { childList: true });
+
+    /* S21 · Saved: play or remove; the list is this device's echo:saved, as the library uses it */
+    var RM = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-4-6 4V4.5a1 1 0 0 1 1-1z"/></svg>';
+    function renderSavedList() {
+      var ul = $('u-slist');
+      if (!ul) return;
+      var names = savedNames();
+      ul.innerHTML = names.length ? names.map(function (nm) {
+        var f = byName(nm) || { n: nm, hz: '', cat: 'binaural', img: '' }, hp = f.cat !== 'tone';
+        return '<li><button type="button" class="u-splay" data-fname="' + esc(f.n) + '" data-fhz="' + esc(f.hz) + '" data-fcat="' + esc(f.cat) + '">'
+          + '<img src="' + roundSrc(f.img || 'img/astro-rest.png') + '" alt="" width="48" height="48" loading="lazy" decoding="async" />'
+          + '<span><b>' + esc(f.n) + '</b><small>' + esc(f.hz) + (f.hz ? ' · ' : '') + band(f) + ' <i aria-hidden="true">·</i> ' + (hp ? HP + ' Headphones' : SPK + ' Any speaker') + '</small></span></button>'
+          + '<button type="button" class="u-srm" data-rm="' + esc(f.n) + '" aria-label="Remove ' + esc(f.n) + ' from saved">' + RM + '</button></li>';
+      }).join('') : '<li class="u-sempty-li" style="border:0"><p class="u-sempty">Nothing saved yet. Save a frequency from the player and it appears here.</p></li>';
+      if (view.getAttribute('data-sub') === 'saved') setText('u-psub-l', names.length ? names.length + (names.length === 1 ? ' frequency.' : ' frequencies.') : '');
+    }
+    $('u-slist') && $('u-slist').addEventListener('click', function (e) {
+      var rm = e.target.closest('.u-srm');
+      if (rm) {
+        var nm = rm.getAttribute('data-rm'), li = rm.closest('li'), nx = li && (li.nextElementSibling || li.previousElementSibling);
+        var nxName = nx && nx.querySelector('.u-srm') ? nx.querySelector('.u-srm').getAttribute('data-rm') : null;
+        localStorage.setItem('echo:saved', JSON.stringify(savedNames().filter(function (n) { return n !== nm; })));
+        if (typeof window.__echoRenderSaved === 'function') window.__echoRenderSaved();
+        if (typeof window.__echoSyncSave === 'function') window.__echoSyncSave();
+        renderSavedList(); counts();
+        setText('u-saved-live', nm + ' removed from saved.');
+        var to = nxName && $('u-slist').querySelector('.u-srm[data-rm="' + nxName.replace(/"/g, '\\"') + '"]');
+        (to || $('u-saved-open')).focus();
+        return;
+      }
+      var p = e.target.closest('.u-splay');
+      if (p && typeof window.__echoOpenPlayer === 'function') {
+        window.__echoOpenPlayer({ freq: { name: p.dataset.fname, hz: p.dataset.fhz, cat: p.dataset.fcat } });
+      }
+    });
+    $('u-saved-open') && $('u-saved-open').addEventListener('click', function () { go('library'); });
+
+    /* S22 · Account & privacy: say plainly where mood check-ins live */
+    function moodRow() {
+      var a = $('analytics-row');
+      if (!a || $('u-mood-row')) return;
+      var d = document.createElement('div');
+      d.className = 'srow u-mood-row';
+      d.id = 'u-mood-row';
+      d.innerHTML = '<span class="sic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span>'
+        + '<span class="sname">Mood check-ins stay on this device<small>Never synced, never shared</small></span>';
+      a.parentNode.insertBefore(d, a.nextSibling);
+    }
+
+    function paint(name) {
+      var s = SUBS[name];
+      setText('u-psub-k', s.k); setText('u-psub-t', s.t); setText('u-psub-l', s.l);
+      if (name === 'insights') renderInsights();
+      if (name === 'history') markDays();
+      if (name === 'saved') renderSavedList();
+      if (name === 'account') moodRow();
+    }
+    function open(name, user) {
+      if (!SUBS[name]) return;
+      if (!view.hasAttribute('data-sub')) hubTop = view.scrollTop;
+      fromRow = view.querySelector('.u-prow[data-psub="' + name + '"]');
+      view.setAttribute('data-sub', name);
+      paint(name);
+      view.scrollTop = 0;
+      if (user && tT) tT.focus({ preventScroll: true });
+    }
+    function close(user) {
+      if (!view.hasAttribute('data-sub')) return;
+      view.removeAttribute('data-sub');
+      counts();
+      view.scrollTop = user ? hubTop : 0;
+      if (user && fromRow) fromRow.focus({ preventScroll: true });
+    }
+    view.addEventListener('click', function (e) {
+      var r = e.target.closest('.u-prow');
+      if (r) open(r.getAttribute('data-psub'), true);
+    });
+    if (back) back.addEventListener('click', function () { close(true); });
+    view.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && view.hasAttribute('data-sub') && !e.defaultPrevented) { e.preventDefault(); close(true); }
+    });
+    new MutationObserver(function () {
+      if (device.getAttribute('data-screen') !== 'profile') { if (view.hasAttribute('data-sub')) { view.removeAttribute('data-sub'); hubTop = 0; } }
+      else counts();
+    }).observe(device, { attributes: true, attributeFilter: ['data-screen'] });
+    document.addEventListener('echo:consent', moodRow);
+    window.echoProfile = { open: function (n, focus) { open(n, !!focus); }, close: function () { close(false); }, current: function () { return view.getAttribute('data-sub') || 'hub'; } };
+    counts();
+    moodRow();
   })();
 
   markTabs();
