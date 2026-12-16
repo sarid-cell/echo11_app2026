@@ -1,4 +1,5 @@
-/* ECHO.11 · 2027 structure, checkpoint 1 (Home → Listen → Player).
+/* ECHO.11 · 2027 structure: checkpoint 1 (Home → Listen → Player) and
+   checkpoint 2 (Dial, Gallery, Science).
    Presentation only. Playback, history, sync, consent and analytics stay in the
    existing scripts; this file calls their public hooks (showView,
    __echoOpenPlayer, __echoStopPlayer, EchoHistory) and mirrors their state. */
@@ -217,6 +218,94 @@
     if (typeof window.__overlayClosed === 'function') window.__overlayClosed();
     if (typeof window.__echoRenderHome === 'function') window.__echoRenderHome();
   });
+  /* ---------- S06 Dial: round window photo, Hz unit, Play ---------- */
+  var dcard = $('dial-card'), dhz = $('dial-hz'), dplay = $('u-dial-play');
+  function roundSrc(src) { return 'img/round/' + String(src || '').replace(/^img\//, '').replace(/\.[a-z]+$/, '') + '.webp'; }
+  function paintDial() {
+    if (!dcard) return;
+    var im = dcard.querySelector('img');
+    if (im && im.getAttribute('src').indexOf('img/round/') !== 0) {
+      im.setAttribute('src', roundSrc(im.getAttribute('src')));
+      im.setAttribute('width', '400'); im.setAttribute('height', '400');
+    }
+    if (dplay && dcard.dataset.fname) {
+      var al = 'Play ' + dcard.dataset.fname + ', ' + (dcard.dataset.fhz || '');
+      if (dplay.getAttribute('aria-label') !== al) dplay.setAttribute('aria-label', al);
+    }
+  }
+  function paintHz() {
+    if (!dhz || dhz.querySelector('.u-unit')) return;
+    var m = dhz.textContent.match(/^\s*([\d.,]+)\s*Hz\s*$/);
+    if (m) dhz.innerHTML = esc(m[1]) + '<span class="u-unit">Hz</span>';
+  }
+  /* The dial card and the saved row draw f.img, the full-size photo (up to 2 MB).
+     Lend them the 400 px crop while they draw, then put the original back at once,
+     so the player and everything else still see the original path. */
+  function lendImg(f, fn) {
+    if (!f || !f.img || /^img\/round\//.test(f.img)) return fn();
+    var orig = f.img; f.img = roundSrc(orig);
+    try { return fn(); } finally { f.img = orig; }
+  }
+  if (typeof window.setDial === 'function' && typeof window.renderDial === 'function') {
+    var setDial0 = window.setDial;
+    window.setDial = function (i) {
+      var self = this, args = arguments, D = window.DIAL;
+      if (D && !D.length) window.renderDial();
+      D = window.DIAL || [];
+      var f = D[Math.max(0, Math.min(D.length - 1, +i || 0))];
+      return lendImg(f, function () { return setDial0.apply(self, args); });
+    };
+  }
+  if (typeof window.renderSaved === 'function') {
+    var renderSaved0 = window.renderSaved;
+    window.renderSaved = function () {
+      var self = this, args = arguments, kept = [];
+      FREQS.forEach(function (f) { if (f.img && !/^img\/round\//.test(f.img)) { kept.push([f, f.img]); f.img = roundSrc(f.img); } });
+      try { return renderSaved0.apply(self, args); } finally { kept.forEach(function (k) { k[0].img = k[1]; }); }
+    };
+  }
+  if (typeof window.freqCard === 'function') {
+    var freqCard0 = window.freqCard;
+    window.freqCard = function (f) {
+      var self = this, args = arguments;
+      return lendImg(f, function () { return freqCard0.apply(self, args); });
+    };
+  }
+  if (dcard) new MutationObserver(paintDial).observe(dcard, { childList: true, attributes: true, attributeFilter: ['data-fname'] });
+  if (dhz) new MutationObserver(paintHz).observe(dhz, { childList: true, characterData: true, subtree: true });
+  if (dplay) dplay.addEventListener('click', function () { if (dcard) dcard.click(); });
+  paintDial(); paintHz();
+
+  /* ---------- S09 · Science: back to where the reader came from ---------- */
+  var sci = $('view-science'), sciBack = $('u-sci-back'), sciBackT = $('u-sci-back-t'), sciFrom = 'home';
+  var SCI_FROM = { home: 'Echo', listen: 'Listen', library: 'Listen', gallery: 'Listen', profile: 'Profile', sleep: 'Sleep', breathe: 'Breathe', silence: 'Silence' };
+  function sciLabel() {
+    if (!sciBackT) return;
+    var sheet = sci && sci.classList.contains('as-sheet');
+    sciBackT.textContent = sheet ? 'Back' : (SCI_FROM[sciFrom] || 'Back');
+    sciBack.setAttribute('aria-label', sheet ? 'Back to the player' : 'Back to ' + (SCI_FROM[sciFrom] || 'the previous screen'));
+  }
+  (function () {
+    var last = device.getAttribute('data-screen');
+    new MutationObserver(function () {
+      var now = device.getAttribute('data-screen');
+      if (now === 'science' && last && last !== 'science') sciFrom = last;
+      last = now;
+      if (now === 'science') sciLabel();
+    }).observe(device, { attributes: true, attributeFilter: ['data-screen'] });
+    if (sci) new MutationObserver(sciLabel).observe(sci, { attributes: true, attributeFilter: ['class'] });
+  })();
+  if (sciBack) sciBack.addEventListener('click', function () {
+    if (sci && sci.classList.contains('as-sheet')) { var b = $('science-back'); if (b) b.click(); return; }
+    go(SCI_FROM[sciFrom] ? sciFrom : 'home');
+  });
+  (function () {
+    var out = $('u-sci-read'), body = sci && sci.querySelector('.sci-content');
+    if (!out || !body) return;
+    var words = (body.textContent || '').trim().split(/\s+/).length;
+    out.textContent = Math.max(1, Math.round(words / 220)) + ' min read';
+  })();
+
   markTabs();
   heroPlayback();
 })();
