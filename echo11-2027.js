@@ -1,0 +1,222 @@
+/* ECHO.11 · 2027 structure, checkpoint 1 (Home → Listen → Player).
+   Presentation only. Playback, history, sync, consent and analytics stay in the
+   existing scripts; this file calls their public hooks (showView,
+   __echoOpenPlayer, __echoStopPlayer, EchoHistory) and mirrors their state. */
+(function () {
+  'use strict';
+  var device = document.querySelector('.device');
+  if (!device || device.getAttribute('data-ui') !== '2027' || !window.ECHO) return;
+  var $ = function (id) { return document.getElementById(id); };
+  var FREQS = window.ECHO.FREQS || [];
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- navigation: five destinations ---------- */
+  if (window.views && window.tabFor) {
+    window.views.listen = 'view-listen';
+    window.views.sleep = 'view-sleep';
+    window.views.breathe = 'view-breathe';
+    window.views.silence = 'view-silence';
+    window.tabFor.listen = window.tabFor.library = window.tabFor.gallery = 'listen';
+    window.tabFor.sleep = 'sleep';
+    window.tabFor.breathe = 'breathe';
+    window.tabFor.silence = 'silence';
+    window.tabFor.science = null;
+  }
+  function go(name) { if (typeof window.showView === 'function') window.showView(name); }
+  function markTabs() {
+    var cur = (window.tabFor || {})[device.getAttribute('data-screen')] || null;
+    document.querySelectorAll('.u-tabbar .tab').forEach(function (t) {
+      if (t.dataset.tab === cur) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
+    });
+  }
+  new MutationObserver(function () { markTabs(); heroPlayback(); }).observe(device, { attributes: true, attributeFilter: ['data-screen'] });
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-go]');
+    if (!b || !device.contains(b)) return;
+    var dest = b.getAttribute('data-go').split(':');
+    if (dest[0] === 'listen' && dest[1]) setFilter(dest[1]);
+    else if (dest[0] === 'listen' && b.closest('.u-seg')) { /* keep the current filter */ }
+    go(dest[0]);
+  });
+
+  /* ---------- frequencies: intent, band and playback route ---------- */
+  var INTENT = {
+    focus: ['Alpha Clarity', 'Beta Focus', 'SMR Steady', 'Gamma Insight', 'The Genius Point'],
+    sleep: ['Deep Renewal', 'Delta Sleep', 'Lucid Theta', 'Theta Drift']
+  };
+  function band(f) {
+    if (f.cat === 'tone') return 'Tone';
+    var v = parseFloat(f.hz) || 10;
+    return v < 4 ? 'Delta' : v < 8 ? 'Theta' : v < 13 ? 'Alpha' : v <= 30 ? 'Beta' : 'Gamma';
+  }
+  function inIntent(f, k) {
+    if (k === 'all') return true;
+    if (k === 'hp') return f.cat !== 'tone';
+    if (k === 'speaker') return f.cat === 'tone';
+    if (k === 'calm') return f.cat === 'tone' || band(f) === 'Alpha' || f.n === 'Schumann';
+    return (INTENT[k] || []).indexOf(f.n) >= 0;
+  }
+  function thumb(f) { return 'img/thumb/' + String(f.img || '').replace(/^img\//, '').replace(/\.[a-z]+$/, '') + '.webp'; }
+  var HP = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6.5" rx="1.6"/><rect x="16.5" y="14" width="4" height="6.5" rx="1.6"/></svg>';
+  var SPK = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/></svg>';
+  var PLAY = '<svg class="u-fplay" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function row(f) {
+    var hp = f.cat !== 'tone';
+    return '<li><button type="button" class="u-frow" data-fname="' + esc(f.n) + '" data-fhz="' + esc(f.hz) + '" data-fcat="' + esc(f.cat) + '">' +
+      '<img class="u-fimg" src="' + thumb(f) + '" alt="" width="192" height="192" decoding="async" loading="lazy" />' +
+      '<span class="u-ftext"><b>' + esc(f.n) + '</b><span class="u-fmeta">' + esc(f.hz) + ' · ' + band(f) +
+      '<i aria-hidden="true">·</i>' + (hp ? HP + ' Headphones' : SPK + ' Any speaker') + '</span></span>' + PLAY + '</button></li>';
+  }
+  var ORDER = ['Alpha Clarity', 'Theta Drift', 'Gamma Insight', 'Beta Focus', 'Schumann', 'The Heart', 'The Universe'];
+  var sorted = FREQS.slice().sort(function (a, b) {
+    var ia = ORDER.indexOf(a.n), ib = ORDER.indexOf(b.n);
+    if (ia < 0) ia = 99 + FREQS.indexOf(a);
+    if (ib < 0) ib = 99 + FREQS.indexOf(b);
+    return ia - ib;
+  });
+  var filter = 'all';
+  function setFilter(k) {
+    filter = k;
+    document.querySelectorAll('#view-listen .u-chip').forEach(function (c) { c.setAttribute('aria-pressed', String(c.dataset.filter === k)); });
+    var list = sorted.filter(function (f) { return inIntent(f, k); });
+    $('u-flist').innerHTML = list.map(row).join('');
+    var chip = document.querySelector('#view-listen .u-chip[data-filter="' + k + '"]');
+    $('u-count').textContent = k === 'all' ? '' : list.length + ' frequencies · ' + (chip ? chip.textContent : '');
+    if (chip && chip.scrollIntoView && k !== 'all') try { chip.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {}
+  }
+  document.querySelectorAll('#view-listen .u-chip').forEach(function (c) {
+    c.addEventListener('click', function () { setFilter(c.dataset.filter); });
+  });
+  setFilter('all');
+  var sl = $('u-sleep-list');
+  if (sl) sl.innerHTML = sorted.filter(function (f) { return inIntent(f, 'sleep'); }).sort(function (a, b) { return parseFloat(a.hz) - parseFloat(b.hz); }).map(row).join('');
+
+  document.addEventListener('click', function (e) {
+    var r = e.target.closest && e.target.closest('.u-frow');
+    if (!r || typeof window.__echoOpenPlayer !== 'function') return;
+    window.__echoOpenPlayer({ freq: { name: r.dataset.fname, hz: r.dataset.fhz, cat: r.dataset.fcat } });
+  });
+
+  /* ---------- Breathe: the existing Calm reset ---------- */
+  var bg = $('u-breathe-go');
+  if (bg) bg.addEventListener('click', function () { var r = $('reset-open'); if (r) r.click(); });
+
+  /* ---------- Home: eyebrow, recommendation card, Mission Log ---------- */
+  var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function paintEyebrow() {
+    var d = new Date(), h = d.getHours();
+    var word = h >= 5 && h < 11 ? 'Morning' : h >= 11 && h < 17 ? 'Day' : h >= 17 && h < 22 ? 'Evening' : 'Night';
+    setText('u-eyebrow', DAYS[d.getDay()] + ' · ' + String(h).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ' · ' + word + ' echo');
+  }
+  function byName(n) { for (var i = 0; i < FREQS.length; i++) if (FREQS[i].n === n) return FREQS[i]; return null; }
+  var begin = $('begin-signal'), busy = false;
+  /* write only on change: the observer below watches this subtree */
+  function setText(id, t) { var el = $(id); if (el && el.textContent !== t) el.textContent = t; }
+  function paintRec() {
+    if (!begin || busy) return;
+    busy = true;
+    var label = ($('begin-label') || {}).textContent || '', hz = ($('begin-hz') || {}).textContent || '';
+    var resume = begin.dataset.mode === 'resume', f, tag, name, sub;
+    if (resume) {
+      var fn = begin.querySelector('.begin-fname');
+      name = fn ? fn.textContent : label.replace(/^Resume\s*·\s*/, '');
+      f = byName(name); tag = 'Resume';
+      sub = hz;
+    } else {
+      var parts = hz.split(' · ');
+      f = byName(parts[0]); name = hz; tag = label.replace(/^Begin\s+/, '').replace(/^./, function (c) { return c.toUpperCase(); });
+      sub = '';
+    }
+    var mode = f && f.cat === 'tone' ? 'Any speaker' : 'Headphones';
+    setText('u-rec-tag', tag);
+    setText('u-rec-name', name);
+    var subKey = sub + '|' + mode, se = $('u-rec-sub');
+    if (se.getAttribute('data-k') !== subKey) {
+      se.setAttribute('data-k', subKey);
+      se.innerHTML = (sub ? esc(sub) + ' · ' : '') + (mode === 'Headphones' ? HP : SPK) + ' ' + mode;
+    }
+    if (f) { var im = $('u-rec-img'), src = thumb(f); if (im.getAttribute('src') !== src) im.setAttribute('src', src); }
+    var al = tag + ': ' + name + (sub ? ', ' + sub : '') + ', ' + mode.toLowerCase() + '. Play';
+    if (begin.getAttribute('aria-label') !== al) begin.setAttribute('aria-label', al);
+    busy = false;
+  }
+  if (begin) {
+    new MutationObserver(paintRec).observe(begin, { attributes: true, attributeFilter: ['data-mode'] });
+    ['begin-label', 'begin-hz'].forEach(function (id) { if ($(id)) new MutationObserver(paintRec).observe($(id), { childList: true, subtree: true, characterData: true }); });
+  }
+
+  function paintLog() {
+    var el = $('u-log-txt'), H = window.EchoHistory;
+    if (!el) return;
+    var list = [];
+    try { list = H && H.visible ? H.visible() : []; } catch (e) {}
+    var now = new Date(), d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    d0.setDate(d0.getDate() - (d0.getDay() + 6) % 7);
+    var week = list.filter(function (e) { return e && e.ts >= d0.getTime(); });
+    var n = week.length;
+    if (!n) { el.textContent = list.length ? 'No sessions yet this week.' : 'Your log starts with your first session.'; return; }
+    var txt = n + (n === 1 ? ' session' : ' sessions') + ' this week';
+    if (n >= 3) {
+      var b = { mornings: 0, afternoons: 0, evenings: 0, nights: 0 };
+      week.forEach(function (e) { var h = new Date(e.ts).getHours(); b[h >= 5 && h < 12 ? 'mornings' : h >= 12 && h < 17 ? 'afternoons' : h >= 17 && h < 22 ? 'evenings' : 'nights']++; });
+      var top = Object.keys(b).sort(function (x, y) { return b[y] - b[x]; })[0];
+      if (b[top] / n >= 0.6) txt += ', mostly ' + top;
+    }
+    el.textContent = txt + '.';
+  }
+  function paintHome() { paintEyebrow(); paintRec(); paintLog(); }
+  var rh = window.__echoRenderHome;
+  if (typeof rh === 'function') window.__echoRenderHome = function () { var r = rh.apply(this, arguments); paintHome(); return r; };
+  paintHome();
+  setInterval(paintEyebrow, 30000);
+  window.addEventListener('echo:listen-end', function () { setTimeout(paintLog, 50); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) paintHome(); heroPlayback(); });
+
+  /* ---------- Home video: plays only when Home is on screen and nothing is playing ---------- */
+  var hero = document.querySelector('#view-home .hero-media'), player = $('player');
+  function heroPlayback() {
+    if (!hero) return;
+    var listening = player && !player.hidden || ($('miniplayer') && !$('miniplayer').hidden && $('miniplayer').classList.contains('playing'));
+    var show = !document.hidden && !$('view-home').hidden && !listening && !reduce;
+    if (show && hero.paused) { var p = hero.play(); if (p && p.catch) p.catch(function () {}); }
+    else if (!show && !hero.paused) hero.pause();
+  }
+  if (player) new MutationObserver(heroPlayback).observe(player, { attributes: true, attributeFilter: ['hidden'] });
+  if ($('miniplayer')) new MutationObserver(heroPlayback).observe($('miniplayer'), { attributes: true, attributeFilter: ['hidden', 'class'] });
+
+  /* ---------- Player: S08 labels mirror the engine's own state ---------- */
+  var BAND = { delta: 'Delta', theta: 'Theta', alpha: 'Alpha', beta: 'Beta', gamma: 'Gamma', tone: 'Pure tone' };
+  function paintPlayer() {
+    if (!player) return;
+    var tone = player.dataset.signal === 'tone';
+    var sig = ($('pl-sig') || {}).textContent || '';
+    var m = sig.match(/([\d.]+)\s*Hz\s*$/), hz = m ? m[1] + ' Hz' : '';
+    setText('u-pl-band', BAND[player.dataset.band] || 'Alpha');
+    setText('u-pl-meta', (hz ? hz + ' · ' : '') + (tone ? 'Pure tone' : 'Binaural'));
+    setText('u-pl-mode-t', tone ? 'Any speaker' : 'Headphones on');
+    $('u-pl-mode').classList.toggle('spk', tone);
+    setText('u-why-hz', hz ? 'Why ' + hz + '?' : 'Why this frequency?');
+  }
+  function paintTimes() {
+    var el = $('pl-elapsed'), len = $('pl-len');
+    if (el) setText('u-pl-el', el.textContent + ' elapsed');
+    if (len) setText('u-len-lbl', /no limit|∞/i.test(len.textContent) ? 'No limit' : len.textContent.replace(/\s*session$/, ''));
+  }
+  if (player) {
+    new MutationObserver(paintPlayer).observe(player, { attributes: true, attributeFilter: ['data-band', 'data-signal'] });
+    new MutationObserver(paintPlayer).observe($('pl-sig'), { childList: true, characterData: true, subtree: true });
+    new MutationObserver(paintTimes).observe($('pl-elapsed'), { childList: true, characterData: true, subtree: true });
+    new MutationObserver(paintTimes).observe($('pl-len'), { childList: true, characterData: true, subtree: true });
+    paintPlayer(); paintTimes();
+  }
+  var stop = $('u-stop');
+  if (stop) stop.addEventListener('click', function () {
+    if (typeof window.__echoStopPlayer === 'function') window.__echoStopPlayer();
+    if (typeof window.__overlayClosed === 'function') window.__overlayClosed();
+    if (typeof window.__echoRenderHome === 'function') window.__echoRenderHome();
+  });
+  markTabs();
+  heroPlayback();
+})();

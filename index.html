@@ -48,6 +48,7 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
 <link rel="stylesheet" href="echo11-app.css?v=ef471577" />
 <link rel="stylesheet" href="echo11-web.css?v=819aa8cb" />
 <link rel="stylesheet" href="echo11-midnight.css?v=41fc056f" />
+  <link rel="stylesheet" href="echo11-2027.css?v=794136f8" />
 <!-- Bonus book (Founding Pass) — bundled as a blob for standalone export -->
 <meta name="ext-resource-dependency" content="media/echo-volume-one.pdf" data-resource-id="book" />
 <script type="application/ld+json">
@@ -77,7 +78,7 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
 <div class="stage">
   <span class="stage-label">echo.|| · binaural frequencies for calm, focus and rest</span>
 
-  <div class="device" data-screen="home" data-atmos="midnight" data-img="mono" data-accent="azure">
+  <div class="device" data-screen="home" data-atmos="midnight" data-ui="2027" data-img="mono" data-accent="azure">
 
     <!-- ░░ PERSISTENT CHROME ░░ -->
     <div class="chrome">
@@ -115,6 +116,7 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
         <div class="hero-veil" aria-hidden="true"></div>
         <div class="hero-scrim" aria-hidden="true"></div>
         <div class="hero-foot">
+          <span class="u-eyebrow" id="u-eyebrow"></span>
           <span class="live" id="eyebrow"><i aria-hidden="true"></i> Night echo · 22 frequencies</span>
           <div class="greet">
             <h1 id="greet-h">Good night<b>.</b></h1>
@@ -127,12 +129,16 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
       <div class="content">
 
         <div class="begin-wrap">
-          <button class="begin" id="begin-signal" data-mode="begin" aria-label="Begin tonight's echo">
-            <span class="begin-ico" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5l13 7-13 7z"/></svg></span>
-            <span class="begin-lbl"><span class="begin-label" id="begin-label">Begin tonight's echo</span> <span class="begin-hz" id="begin-hz">Release · 174 Hz</span></span>
+          <button class="begin u-rec" id="begin-signal" data-mode="begin" aria-label="Begin tonight's echo">
+            <span class="u-rec-photo" aria-hidden="true"><img id="u-rec-img" src="img/thumb/eyes-closed.webp" alt="" width="192" height="192" decoding="async" /></span>
+            <span class="begin-lbl"><span class="u-rec-tag" id="u-rec-tag" aria-hidden="true">Tonight's echo</span> <span class="u-rec-name" id="u-rec-name" aria-hidden="true"></span> <span class="u-rec-sub" id="u-rec-sub" aria-hidden="true"></span> <span class="begin-label" id="begin-label">Begin tonight's echo</span> <span class="begin-hz" id="begin-hz">Release · 174 Hz</span></span>
+            <span class="begin-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></span>
           </button>
           <p class="begin-note" id="begin-note">A steady tone, not music — give it 60 seconds.</p>
         </div>
+        <nav class="u-intents" aria-label="What do you need?"><button type="button" class="u-intent" data-go="listen:focus"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6.5" rx="1.6"/><rect x="16.5" y="14" width="4" height="6.5" rx="1.6"/></svg><span class="u-it"><b>Focus</b><span>Mission control</span></span></button><button type="button" class="u-intent" data-go="listen:calm"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.2"/><path d="M8.2 8.2a5.4 5.4 0 0 0 0 7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6M5.4 5.4a9.3 9.3 0 0 0 0 13.2M18.6 5.4a9.3 9.3 0 0 1 0 13.2"/></svg><span class="u-it"><b>Calm</b><span>Alpha · tones</span></span></button><button type="button" class="u-intent" data-go="sleep"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><span class="u-it"><b>Sleep</b><span>Night orbit</span></span></button><button type="button" class="u-intent" data-go="silence"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/></svg><span class="u-it"><b>Silence</b><span>Blackout</span></span></button></nav>
+        <button type="button" class="u-log" id="u-log" data-go="profile"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 20h16M7 17v-5M11 17V8M15 17v-7M19 17v-3"/></svg><span class="u-log-t"><span class="u-log-k">Mission log</span> <span id="u-log-txt">Your log starts with your first session.</span></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+
 
         <div id="resume-block" hidden>
           <span class="seclabel" id="resume-label">Last session</span>
@@ -192,7 +198,7 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
 
         <button class="science glass" id="science-open">
           <span class="si" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5 8.5A2 2 0 0 0 6.8 21h10.4a2 2 0 0 0 1.7-3L14 9V3"/><path d="M8 15h8"/></svg></span>
-          <span class="st"><b>What are binaural beats?</b><span>The science · Monroe · Gateway</span></span>
+          <span class="st"><b>What are binaural beats?</b><span>Research archive · the science</span></span>
           <span class="sarrow" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
         </button>
 
@@ -204,8 +210,21 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
       </div>
     </section>
 
+    <!-- ░░ LISTEN · frequencies ░░ -->
+    <section class="view u-view" id="view-listen" hidden data-screen-label="Listen">
+      <header class="u-head"><div class="u-head-t"><span class="u-kicker">Frequency exploration</span><h2 class="u-title">Listen</h2></div><button type="button" class="u-avatar" data-go="profile" aria-label="Your profile"><img src="img/astro-profile.webp?v=c2db63b9" alt="" width="128" height="170" decoding="async" loading="lazy" /></button></header>
+      <nav class="u-seg" aria-label="Listen sections"><button type="button" data-go="listen" aria-current="page">Frequencies</button><button type="button" data-go="library">Dial</button><button type="button" data-go="gallery">Gallery</button></nav>
+      <div class="u-chips" role="group" aria-label="Filter frequencies"><button type="button" class="u-chip" data-filter="all" aria-pressed="true">All 22</button><button type="button" class="u-chip" data-filter="focus" aria-pressed="false">Focus</button><button type="button" class="u-chip" data-filter="calm" aria-pressed="false">Calm</button><button type="button" class="u-chip" data-filter="sleep" aria-pressed="false">Sleep</button><button type="button" class="u-chip" data-filter="hp" aria-pressed="false">Headphones</button><button type="button" class="u-chip" data-filter="speaker" aria-pressed="false">Any speaker</button></div>
+      <p class="u-count" id="u-count" aria-live="polite"></p>
+      <ul class="u-flist" id="u-flist" aria-label="Frequencies"></ul>
+      <button type="button" class="u-row u-archive" data-go="science"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h11a2 2 0 0 1 2 2V20H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h11"/></svg><span><b>Research archive</b><span>How binaural beats and pure tones work, with sources</span></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <p class="u-fine">Headphones: a different tone reaches each ear, so you need stereo headphones. Any speaker: the same tone in both ears.</p>
+    </section>
+
     <!-- ░░ LIBRARY ░░ -->
-    <section class="view" id="view-library" hidden data-screen-label="Dial">
+    <section class="view u-view" id="view-library" hidden data-screen-label="Dial">
+      <header class="u-head"><div class="u-head-t"><span class="u-kicker">Frequency exploration</span><p class="u-title">Listen</p></div><button type="button" class="u-avatar" data-go="profile" aria-label="Your profile"><img src="img/astro-profile.webp?v=c2db63b9" alt="" width="128" height="170" decoding="async" loading="lazy" /></button></header>
+      <nav class="u-seg" aria-label="Listen sections"><button type="button" data-go="listen">Frequencies</button><button type="button" data-go="library" aria-current="page">Dial</button><button type="button" data-go="gallery">Gallery</button></nav>
       <div class="lib-head">
         <div class="htext"><h2 class="screen-title">The Dial</h2><p class="screen-sub">Turn it. Or let echo turn it for you.</p></div>
       </div>
@@ -233,7 +252,9 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
     </section>
 
     <!-- ░░ GALLERY ░░ -->
-    <section class="view" id="view-gallery" hidden data-screen-label="Gallery">
+    <section class="view u-view" id="view-gallery" hidden data-screen-label="Gallery">
+      <header class="u-head"><div class="u-head-t"><span class="u-kicker">Frequency exploration</span><p class="u-title">Listen</p></div><button type="button" class="u-avatar" data-go="profile" aria-label="Your profile"><img src="img/astro-profile.webp?v=c2db63b9" alt="" width="128" height="170" decoding="async" loading="lazy" /></button></header>
+      <nav class="u-seg" aria-label="Listen sections"><button type="button" data-go="listen">Frequencies</button><button type="button" data-go="library">Dial</button><button type="button" data-go="gallery" aria-current="page">Gallery</button></nav>
       <div class="gal-head">
         <div class="htext"><h2 class="screen-title">Gallery</h2><p class="screen-sub">Lock-screen stills — and a new line every visit.</p></div>
       </div>
@@ -428,24 +449,36 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
       </div>
     </section>
 
+    <!-- ░░ SLEEP · night orbit (interim, checkpoint 1) ░░ -->
+    <section class="view u-view u-mist" id="view-sleep" hidden data-screen-label="Sleep">
+      <header class="u-head"><div class="u-head-t"><span class="u-kicker">Night orbit</span><h2 class="u-title">Sleep</h2></div><button type="button" class="u-avatar" data-go="profile" aria-label="Your profile"><img src="img/astro-profile.webp?v=c2db63b9" alt="" width="128" height="170" decoding="async" loading="lazy" /></button></header>
+      <p class="u-note"><span class="u-note-k">Preview</span> The full Sleep experience, with speaker-friendly sounds, a sleep timer and a gentle fade-out, is the next step. These binaural frequencies already work today.</p>
+      <h3 class="u-sec">Headphones only · binaural</h3>
+      <ul class="u-flist" id="u-sleep-list" aria-label="Sleep frequencies"></ul>
+    </section>
+
+    <!-- ░░ BREATHE · life support (uses the existing Calm reset) ░░ -->
+    <section class="view u-view u-mist" id="view-breathe" hidden data-screen-label="Breathe">
+      <header class="u-head"><div class="u-head-t"><span class="u-kicker">Life support</span><h2 class="u-title">Breathe</h2></div><button type="button" class="u-avatar" data-go="profile" aria-label="Your profile"><img src="img/astro-profile.webp?v=c2db63b9" alt="" width="128" height="170" decoding="async" loading="lazy" /></button></header>
+      <p class="u-lede">Guided visual breathing, at your own pace. Stop whenever you like.</p>
+      <button type="button" class="u-card u-breathe-go" id="u-breathe-go"><span class="u-orb" aria-hidden="true"></span><span class="u-card-t"><span class="u-kicker">Guided · visual</span><b>Calm reset</b><span>Box, 4-7-8 or calm breathing · 1 to 5 minutes</span></span><span class="u-go" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></span></button>
+      <p class="u-note"><span class="u-note-k">Preview</span> The new breathing library (S12, S13) comes in a later step. Calm reset above is the breathing exercise the app has today.</p>
+    </section>
+
+    <!-- ░░ SILENCE · blackout (preview only) ░░ -->
+    <section class="view u-view u-black" id="view-silence" hidden data-screen-label="Silence">
+      <header class="u-head"><div class="u-head-t"><span class="u-kicker">Phase 01 · Loss of signal</span><h2 class="u-title">Silence</h2></div><button type="button" class="u-avatar" data-go="profile" aria-label="Your profile"><img src="img/astro-profile.webp?v=c2db63b9" alt="" width="128" height="170" decoding="async" loading="lazy" /></button></header>
+      <p class="u-lede">Leave the noise behind. A timed stretch of silence, inspired by the radio blackout of a spacecraft coming home.</p>
+      <p class="u-note"><span class="u-note-k">Preview</span> Not built yet. The silence timer, Blackout screen and “Signal restored” return are planned for a later step, after your approval of this checkpoint.</p>
+    </section>
+
     <!-- ░░ TAB BAR ░░ -->
-    <nav class="tabbar" aria-label="Primary">
-      <button class="tab on" data-tab="home" aria-label="Echo">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.4"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"/></svg>
-        <span class="tlab">ECHO</span>
-      </button>
-      <button class="tab" data-tab="library" aria-label="Dial">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.4"/></svg>
-        <span class="tlab">DIAL</span>
-      </button>
-      <button class="tab" data-tab="gallery" aria-label="Gallery">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/></svg>
-        <span class="tlab">GALLERY</span>
-      </button>
-      <button class="tab" data-tab="science" aria-label="Science">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h2.5l2-6 3 13 3-19 3 16 2-4H22"/></svg>
-        <span class="tlab">SCIENCE</span>
-      </button>
+    <nav class="tabbar u-tabbar" aria-label="Primary">
+      <button class="tab on" data-tab="home" aria-current="page"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.2"/><path d="M8.2 8.2a5.4 5.4 0 0 0 0 7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6M5.4 5.4a9.3 9.3 0 0 0 0 13.2M18.6 5.4a9.3 9.3 0 0 1 0 13.2"/></svg><span class="tlab">Echo</span></button>
+      <button class="tab" data-tab="listen"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6.5" rx="1.6"/><rect x="16.5" y="14" width="4" height="6.5" rx="1.6"/></svg><span class="tlab">Listen</span></button>
+      <button class="tab" data-tab="sleep"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><span class="tlab">Sleep</span></button>
+      <button class="tab" data-tab="breathe"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7"/></svg><span class="tlab">Breathe</span></button>
+      <button class="tab" data-tab="silence"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/></svg><span class="tlab">Silence</span></button>
     </nav>
 
     <!-- ░░ PLAYER · guided first listen ░░ -->
@@ -453,8 +486,9 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
       <div class="pl-scrim" aria-hidden="true"></div>
       <div class="pl-plate" id="pl-plate" hidden aria-hidden="true">N.03</div>
       <button class="player-min" id="player-min" aria-label="Back — the session keeps playing">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
       </button>
+      <div class="u-pl-top" aria-hidden="true"><span class="u-np">Now playing · </span><span id="u-pl-band">Alpha</span></div>
       <div class="player-actions">
         <button class="pl-act" id="pl-save" aria-pressed="false" aria-label="Save this frequency">
           <svg class="ic-off" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v16l-6-4-6 4z"/></svg>
@@ -485,6 +519,8 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
 
       <div class="pl-info">
         <h2 class="pl-name" id="pl-name">Alpha Clarity</h2>
+        <p class="u-pl-meta" id="u-pl-meta">10 Hz · Binaural</p>
+        <div class="u-pl-pills"><span class="u-pl-mode" id="u-pl-mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6.5" rx="1.6"/><rect x="16.5" y="14" width="4" height="6.5" rx="1.6"/></svg><span id="u-pl-mode-t">Headphones on</span></span><button class="pl-amb on" id="pl-amb" aria-pressed="true" aria-label="Ambience on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg><span class="u-amb-t">Ambience</span></button></div>
         <p class="pl-sig" id="pl-sig">Binaural · headphones · 10 Hz</p>
         <div class="pl-freq" id="pl-freq" hidden>10 Hz</div>
         <div class="pl-intent" id="pl-intent" hidden>relaxed focus · creative clarity</div>
@@ -496,16 +532,14 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
           <span class="pl-fill" id="pl-fill"></span>
           <span class="pl-tick" id="pl-tick"><span class="pl-tick-dot"></span></span>
         </div>
-        <div class="pl-times"><span id="pl-left">15:00 left</span><span id="pl-len">15 min session</span></div>
+        <div class="pl-times"><span class="u-pl-el" id="u-pl-el" aria-hidden="true">00:00 elapsed</span><span id="pl-left">15:00 left</span><span id="pl-len">15 min session</span></div>
         <div class="pl-shift" id="pl-shift" hidden>settling in · 10 Hz</div>
       </div>
 
       <div class="pl-controls">
         <p class="pl-audio-note" id="pl-audio-note" role="alert" hidden>Tap play again — your device paused the sound.</p>
         <div class="pl-row">
-          <button class="pl-amb on" id="pl-amb" aria-pressed="true" aria-label="Ambience on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></button>
-          <button class="pl-play" id="pl-play" aria-label="Pause"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
-          <span class="pl-total-wrap">
+          <span class="pl-total-wrap u-ctl">
             <button class="pl-total" id="pl-total" aria-haspopup="true" aria-expanded="false" aria-label="Session length, 15 minutes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/></svg></button>
             <div class="pl-lenmenu" id="pl-lenmenu" hidden role="menu" aria-label="Session length">
               <button data-min="5" role="menuitemradio" aria-checked="false" aria-label="5 minutes">5</button>
@@ -516,9 +550,12 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
               <button data-min="45" role="menuitemradio" aria-checked="false" aria-label="45 minutes">45</button>
               <button data-min="inf" role="menuitemradio" aria-checked="false" aria-label="No limit">∞</button>
             </div>
+            <span class="u-ctl-l" id="u-len-lbl" aria-hidden="true">15 min</span>
           </span>
+          <button class="pl-play" id="pl-play" aria-label="Pause"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+          <span class="u-ctl"><button class="u-stop" id="u-stop" aria-label="Stop and end session"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></button><span class="u-ctl-l" aria-hidden="true">Stop</span></span>
         </div>
-        <button class="pl-why" id="pl-why">why does it sound like this?</button>
+        <button class="pl-why" id="pl-why"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h11a2 2 0 0 1 2 2V20H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h11"/></svg><span><span id="u-why-hz">Why 10 Hz?</span> Research archive</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
         <a class="pl-safe" href="/disclaimer" target="_blank" rel="noopener">Wellness, not medical · Safe use</a>
       </div>
 
@@ -1057,5 +1094,6 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
 <!-- Player window: the ring mirrors the elapsed bar (#pl-fill); aqua only while sound plays (CSS).
      The mini player shows the same portrait in a small window. -->
 <script>!function(){var f=document.getElementById("pl-fill"),r=document.getElementById("pl-ring");if(f&&r&&window.MutationObserver){var u=function(){var w=parseFloat(f.style.width)||0;r.style.strokeDashoffset=String(100-Math.max(0,Math.min(100,w)))};new MutationObserver(u).observe(f,{attributes:!0,attributeFilter:["style"]}),u()}var im=document.getElementById("pl-photo-img"),orb=document.querySelector("#miniplayer .mini-orb");if(im&&orb&&window.MutationObserver){var o=function(){var src=im.currentSrc||im.getAttribute("src");src&&(orb.style.backgroundImage="url(\""+src.replace(/"/g,"")+"\")")};new MutationObserver(o).observe(im,{attributes:!0,attributeFilter:["src"]}),im.addEventListener("load",o),o()}}();</script>
+<script src="echo11-2027.js?v=3461ae70"></script>
 </body>
 </html>
