@@ -3,6 +3,130 @@
    Presentation only. Playback, history, sync, consent and analytics stay in the
    existing scripts; this file calls their public hooks (showView,
    __echoOpenPlayer, __echoStopPlayer, EchoHistory) and mirrors their state. */
+
+/* EchoStats: the one place that turns listening history into figures and sentences.
+   Home's Mission log, the Profile hub and Insights all read from here, so the same
+   period and the same data always give the same numbers on every screen.
+   Pure: no DOM, no storage writes, and the clock can be passed in (tests use a fixed one).
+   Rules (checkpoint 4 review):
+   - "This week" is local Monday 00:00 to now, as the app's weekly minutes already use.
+     "Last 30 days" is rolling. "All time" is everything this device holds.
+   - Seconds are summed first and rounded once.
+   - A start-time pattern is described only from 5 sessions on 3 different local dates.
+   - A 3-hour window is named only when it holds more than half of the sessions and no
+     other, separate window does as well. Otherwise: "Start times varied". */
+(function (root) {
+  'use strict';
+  var MIN_N = 5, MIN_DAYS = 3, WIN = 3;
+  var LABEL = { week: 'This week', month: 'Last 30 days', all: 'All time' };
+  function secs(e) { return e && e.sec > 0 ? e.sec : e && e.min > 0 ? e.min * 60 : 0; }
+  function dayKey(ts) { var d = new Date(ts); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+  function hh(n) { return (n < 10 ? '0' : '') + n + ':00'; }
+  function period(key, now) {
+    now = now == null ? Date.now() : now;
+    var from = 0;
+    if (key === 'week') {
+      var d = new Date(now);
+      d = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+      from = d.getTime();
+    } else if (key === 'month') from = now - 30 * 864e5;
+    else key = 'all';
+    return { key: key, from: from, to: now, label: LABEL[key] };
+  }
+  /* the busiest 3-hour window, only when it is a clear majority and unambiguous */
+  function startWindow(hours, n) {
+    var best = 0, i, c, counts = [];
+    for (i = 0; i < 24; i++) {
+      c = 0;
+      for (var k = 0; k < WIN; k++) c += hours[(i + k) % 24];
+      counts.push(c);
+      if (c > best) best = c;
+    }
+    if (!n || best * 2 <= n) return null;
+    /* windows holding the same top count must be one unbroken run of start hours
+       (the same cluster seen from neighbouring starts); otherwise the result is ambiguous */
+    var tops = [];
+    for (i = 0; i < 24; i++) if (counts[i] === best) tops.push(i);
+    if (tops.length === 24) return null;
+    var first = tops[0];
+    if (tops.length > 1) {
+      /* find the start of the circular run */
+      for (i = 0; i < tops.length; i++) if (counts[(tops[i] + 23) % 24] !== best) { first = tops[i]; break; }
+      for (i = 0; i < tops.length; i++) if (counts[(first + i) % 24] !== best) return null;
+    }
+    var start = (first + Math.floor((tops.length - 1) / 2)) % 24;
+    return { start: start, end: (start + WIN) % 24, count: best, hours: [start, (start + 1) % 24, (start + 2) % 24] };
+  }
+  function compute(list, key, now) {
+    var p = period(key, now), total = 0, days = {}, hours = [], played = {}, n = 0;
+    for (var i = 0; i < 24; i++) hours.push(0);
+    (list || []).forEach(function (e) {
+      if (!e || !(e.ts >= p.from) || e.ts > p.to) return;
+      var s = secs(e), d = new Date(e.ts);
+      n++; total += s;
+      days[dayKey(e.ts)] = 1;
+      hours[d.getHours()]++;
+      if (e.name) played[e.name] = (played[e.name] || 0) + s;
+    });
+    var nd = Object.keys(days).length, enough = n >= MIN_N && nd >= MIN_DAYS;
+    var win = enough ? startWindow(hours, n) : null;
+    return {
+      period: p, label: p.label, sessions: n, seconds: total, minutes: Math.round(total / 60), days: nd,
+      hours: hours, played: played, enough: enough, window: win,
+      pattern: !n ? 'none' : !enough ? 'few' : win ? 'window' : 'varied'
+    };
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  /* one sentence about start times, the same wording everywhere */
+  function sentence(r) {
+    if (r.pattern === 'window') return r.window.count + ' of ' + r.sessions + ' sessions started between ' + hh(r.window.start) + ' and ' + hh(r.window.end) + '.';
+    if (r.pattern === 'varied') return 'Start times varied across ' + plural(r.sessions, 'session', 'sessions') + '. No 3-hour window held more than half.';
+    if (r.pattern === 'few') return plural(r.sessions, 'session', 'sessions') + ' on ' + plural(r.days, 'day', 'days') + '. A start-time pattern is described from 5 sessions on 3 different days.';
+    return 'No sessions in this period.';
+  }
+  /* screen-reader summary of the 24-hour chart */
+  function chartText(r) {
+    var parts = [];
+    r.hours.forEach(function (v, h) { if (v) parts.push(plural(v, 'session', 'sessions') + ' at ' + hh(h)); });
+    return 'Start times, ' + r.label.toLowerCase() + ': ' + (parts.length ? parts.join(', ') : 'none') + '. ' + sentence(r);
+  }
+  function duration(s) {
+    var m = Math.round(s / 60);
+    if (m < 60) return m + ' min';
+    var h = Math.floor(m / 60), r = m % 60;
+    return h + 'h' + (r ? ' ' + (r < 10 ? '0' : '') + r : '');
+  }
+  /* the sessions this person can see: on the device plus any older ones read from the account */
+  function entries(H) {
+    H = H || root.EchoHistory;
+    if (!H) return [];
+    var v = [];
+    try { v = (H.visible ? H.visible() : H.withMoods()).concat(H.earlier ? H.earlier() : []); } catch (e) {}
+    var seen = {};
+    return v.filter(function (e) { if (!e || !e.id) return !!e; if (seen[e.id]) return false; seen[e.id] = 1; return true; });
+  }
+  /* how many counted sessions are known only as a total (trimmed summary or account total) */
+  function hidden(H, list) {
+    H = H || root.EchoHistory;
+    if (!H || !H.total) return 0;
+    return Math.max(0, H.total() - list.length);
+  }
+  /* figures for a period may be incomplete when some sessions are known only as a total */
+  function partial(H, list, key, now) {
+    var miss = hidden(H, list);
+    if (!miss) return 0;
+    if (key === 'all') return miss;
+    var p = period(key, now), oldest = Infinity;
+    list.forEach(function (e) { if (e && e.ts < oldest) oldest = e.ts; });
+    var rd = H && H.rollupDays ? H.rollupDays() : [];
+    for (var i = 0; i < rd.length; i++) if (rd[i] + 864e5 > p.from) return miss;
+    return oldest > p.from ? miss : 0;
+  }
+  root.EchoStats = { MIN_N: MIN_N, MIN_DAYS: MIN_DAYS, period: period, compute: compute, sentence: sentence,
+    chartText: chartText, duration: duration, entries: entries, hidden: hidden, partial: partial, startWindow: startWindow };
+})(window);
+
 (function () {
   'use strict';
   var device = document.querySelector('.device');
@@ -39,6 +163,7 @@
     if (dest[0] === 'listen' && dest[1]) setFilter(dest[1]);
     else if (dest[0] === 'listen' && b.closest('.u-seg')) { /* keep the current filter */ }
     go(dest[0]);
+    if (dest[0] === 'profile' && dest[1] && window.echoProfile) window.echoProfile.open(dest[1], true);
   });
 
   /* ---------- frequencies: intent, band and playback route ---------- */
@@ -78,17 +203,40 @@
     return ia - ib;
   });
   var filter = 'all';
-  function setFilter(k) {
-    filter = k;
-    document.querySelectorAll('#view-listen .u-chip').forEach(function (c) { c.setAttribute('aria-pressed', String(c.dataset.filter === k)); });
-    var list = sorted.filter(function (f) { return inIntent(f, k); });
-    $('u-flist').innerHTML = list.map(row).join('');
-    var chip = document.querySelector('#view-listen .u-chip[data-filter="' + k + '"]');
-    $('u-count').textContent = k === 'all' ? '' : list.length + ' frequencies · ' + (chip ? chip.textContent : '');
-    if (chip && chip.scrollIntoView && k !== 'all') try { chip.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {}
+  /* Two filters that combine: what for (All / Focus / Calm / Sleep) and playback equipment
+     (Headphones / Any speaker, or neither). Equipment follows the audio itself: binaural needs
+     headphones and is never listed under Any speaker. An empty combination says why. */
+  var equip = '';
+  var EQ = { hp: 'Headphones', speaker: 'Any speaker' };
+  function setFilter(k, keepEquip) {
+    if (k === 'hp' || k === 'speaker') { filter = 'all'; equip = k; }
+    else { filter = k; if (!keepEquip) equip = ''; }
+    document.querySelectorAll('#view-listen .u-chip[data-filter]').forEach(function (c) { c.setAttribute('aria-pressed', String(c.dataset.filter === filter)); });
+    document.querySelectorAll('#view-listen .u-chip[data-equip]').forEach(function (c) { c.setAttribute('aria-pressed', String(c.dataset.equip === equip)); });
+    var list = sorted.filter(function (f) { return inIntent(f, filter) && (!equip || inIntent(f, equip)); });
+    var chip = document.querySelector('#view-listen .u-chip[data-filter="' + filter + '"]');
+    var what = filter === 'all' ? '' : chip ? chip.textContent : '';
+    var label = [what, EQ[equip] || ''].filter(Boolean).join(' · ');
+    if (list.length) $('u-flist').innerHTML = list.map(row).join('');
+    else {
+      var why = equip === 'speaker' ? 'All ' + what + ' frequencies here are binaural. Binaural beats only work with headphones, so none of them are listed for speakers.'
+        : 'No ' + what + ' frequencies need headphones; they all play on any speaker.';
+      $('u-flist').innerHTML = '<li class="u-fempty"><p><b>Nothing matches ' + esc(label) + '.</b> ' + esc(why) + '</p>'
+        + '<button type="button" class="u-fclear" data-clear="equip">Show all ' + esc(what) + '</button></li>';
+    }
+    $('u-count').textContent = label ? list.length + (list.length === 1 ? ' frequency · ' : ' frequencies · ') + label : '';
+    if (chip && chip.scrollIntoView && filter !== 'all') try { chip.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {}
   }
-  document.querySelectorAll('#view-listen .u-chip').forEach(function (c) {
-    c.addEventListener('click', function () { setFilter(c.dataset.filter); });
+  document.querySelectorAll('#view-listen .u-chip[data-filter]').forEach(function (c) {
+    c.addEventListener('click', function () { setFilter(c.dataset.filter, true); });
+  });
+  document.querySelectorAll('#view-listen .u-chip[data-equip]').forEach(function (c) {
+    c.addEventListener('click', function () { equip = equip === c.dataset.equip ? '' : c.dataset.equip; setFilter(filter, true); });
+  });
+  $('u-flist') && $('u-flist').addEventListener('click', function (e) {
+    if (!e.target.closest('.u-fclear')) return;
+    equip = ''; setFilter(filter, true);
+    var c = document.querySelector('#view-listen .u-chip[data-filter="' + filter + '"]'); if (c) c.focus();
   });
   setFilter('all');
   var sl = $('u-sleep-list');
@@ -166,6 +314,17 @@
     var pid = picked ? picked.getAttribute('data-pat') : '478', mm = pm ? parseInt(pm.getAttribute('data-min'), 10) || 3 : 3;
     brN = 0; brTotal = BR_PAT[pid] ? Math.floor(mm * 60 / BR_PAT[pid].sec) : 0;
   }, true);
+  /* keep the circle centred on the cue, wherever the stage sits (it moved nearer the controls) */
+  function placeBreath() {
+    var st = document.querySelector('#reset-run .u-br-stage'), run = $('reset-run');
+    if (!breathEl || !st || !run || run.hidden) return;
+    var host = breathEl.offsetParent; if (!host) return;
+    var r = st.getBoundingClientRect(), h = host.getBoundingClientRect();
+    var top = Math.round(r.top - h.top + r.height / 2 - breathEl.offsetHeight / 2);
+    breathEl.style.top = top + 'px'; breathEl.style.marginTop = '0';
+  }
+  if ($('reset-run')) new MutationObserver(function () { requestAnimationFrame(placeBreath); }).observe($('reset-run'), { attributes: true, attributeFilter: ['hidden'] });
+  window.addEventListener('resize', placeBreath);
   if (breathEl && window.MutationObserver) {
     new MutationObserver(function () { if (breathEl.dataset.phase === 'in' && breathEl.classList.contains('run')) brN++; brPaint(); }).observe(breathEl, { attributes: true, attributeFilter: ['data-phase'] });
     if (rCount) new MutationObserver(brPaint).observe(rCount, { childList: true, characterData: true, subtree: true });
@@ -180,15 +339,38 @@
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   function paintEyebrow() {
     var d = new Date(), h = d.getHours();
-    var word = h >= 5 && h < 11 ? 'Morning' : h >= 11 && h < 17 ? 'Day' : h >= 17 && h < 22 ? 'Evening' : 'Night';
-    setText('u-eyebrow', DAYS[d.getDay()] + ' · ' + String(h).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ' · ' + word + ' echo');
+    setText('u-eyebrow', DAYS[d.getDay()] + ' · ' + String(h).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'));
   }
   function byName(n) { for (var i = 0; i < FREQS.length; i++) if (FREQS[i].n === n) return FREQS[i]; return null; }
   var begin = $('begin-signal'), busy = false;
   /* write only on change: the observer below watches this subtree */
   function setText(id, t) { var el = $(id); if (el && el.textContent !== t) el.textContent = t; }
+  /* One playback control on Home: while a session is live (the mini player exists) the card
+     mirrors it - "Now playing" with Pause, then "Resume" after Pause - and the mini player is
+     not shown on Home. With nothing live the card is the recommendation, or Resume for a
+     session saved on this device. */
+  var mini = $('miniplayer'), pp = $('u-rec-pp');
+  function liveState() { return mini && !mini.hidden ? (mini.classList.contains('playing') ? 'playing' : 'paused') : ''; }
+  function paintLive(st) {
+    var name = ($('mini-name') || {}).textContent || '', f = byName(name), time = ($('mini-time') || {}).textContent || '';
+    var mode = f && f.cat === 'tone' ? 'Any speaker' : 'Headphones';
+    setText('u-rec-tag', st === 'playing' ? 'Now playing' : 'Resume');
+    setText('u-rec-name', name);
+    var se = $('u-rec-sub'), subKey = 'live|' + time + '|' + mode;
+    if (se.getAttribute('data-k') !== subKey) { se.setAttribute('data-k', subKey); se.innerHTML = esc(time) + ' ' + (mode === 'Headphones' ? HP : SPK) + '<span class="u-sr"> ' + mode + '</span>'; }
+    if (f) { var im = $('u-rec-img'), src = thumb(f); if (im.getAttribute('src') !== src) im.setAttribute('src', src); }
+    /* the name starts with the visible text (tag, name, time) so voice control matches what is on screen */
+    var al = (st === 'playing' ? 'Now playing' : 'Resume') + ': ' + name + ', ' + time + ', ' + mode.toLowerCase() + '. Open player';
+    if (begin.getAttribute('aria-label') !== al) begin.setAttribute('aria-label', al);
+    if (begin.getAttribute('data-live') !== st) begin.setAttribute('data-live', st);
+    if (pp) { pp.hidden = false; var pl = st === 'playing' ? 'Pause' : 'Resume'; if (pp.getAttribute('aria-label') !== pl) pp.setAttribute('aria-label', pl); pp.setAttribute('data-st', st); }
+  }
   function paintRec() {
     if (!begin || busy) return;
+    var st = liveState();
+    if (st) { busy = true; paintLive(st); busy = false; return; }
+    if (begin.hasAttribute('data-live')) { begin.removeAttribute('data-live'); $('u-rec-sub').removeAttribute('data-k'); }
+    if (pp && !pp.hidden) pp.hidden = true;
     busy = true;
     var label = ($('begin-label') || {}).textContent || '', hz = ($('begin-hz') || {}).textContent || '';
     var resume = begin.dataset.mode === 'resume', f, tag, name, sub;
@@ -216,6 +398,17 @@
     busy = false;
   }
   if (begin) {
+    /* a live session: the card opens the player instead of starting another session */
+    begin.addEventListener('click', function (e) {
+      if (!liveState()) return;
+      e.stopImmediatePropagation();
+      if ($('mini-open')) $('mini-open').click();
+    }, true);
+    if (pp) pp.addEventListener('click', function () { if ($('mini-play')) $('mini-play').click(); });
+    if (mini) {
+      new MutationObserver(paintRec).observe(mini, { attributes: true, attributeFilter: ['hidden', 'class'] });
+      ['mini-name', 'mini-time'].forEach(function (id) { if ($(id)) new MutationObserver(function () { if (liveState()) paintRec(); }).observe($(id), { childList: true, subtree: true, characterData: true }); });
+    }
     new MutationObserver(paintRec).observe(begin, { attributes: true, attributeFilter: ['data-mode'] });
     ['begin-label', 'begin-hz'].forEach(function (id) { if ($(id)) new MutationObserver(paintRec).observe($(id), { childList: true, subtree: true, characterData: true }); });
   }
@@ -223,21 +416,13 @@
   function paintLog() {
     var el = $('u-log-txt'), H = window.EchoHistory;
     if (!el) return;
-    var list = [];
-    try { list = H && H.visible ? H.visible() : []; } catch (e) {}
-    var now = new Date(), d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    d0.setDate(d0.getDate() - (d0.getDay() + 6) % 7);
-    var week = list.filter(function (e) { return e && e.ts >= d0.getTime(); });
-    var n = week.length;
-    if (!n) { el.textContent = list.length ? 'No sessions yet this week.' : 'Your log starts with your first session.'; return; }
-    var txt = n + (n === 1 ? ' session' : ' sessions') + ' this week';
-    if (n >= 3) {
-      var b = { mornings: 0, afternoons: 0, evenings: 0, nights: 0 };
-      week.forEach(function (e) { var h = new Date(e.ts).getHours(); b[h >= 5 && h < 12 ? 'mornings' : h >= 12 && h < 17 ? 'afternoons' : h >= 17 && h < 22 ? 'evenings' : 'nights']++; });
-      var top = Object.keys(b).sort(function (x, y) { return b[y] - b[x]; })[0];
-      if (b[top] / n >= 0.6) txt += ', mostly ' + top;
-    }
-    el.textContent = txt + '.';
+    /* same figures as Profile and Insights: EchoStats, this week = Monday to now */
+    var S = window.EchoStats, list = S.entries(H), r = S.compute(list, 'week');
+    var txt;
+    if (!r.sessions) txt = list.length ? 'No sessions yet this week.' : 'Your log starts with your first session.';
+    else if (r.pattern === 'window') txt = r.window.count + ' of ' + r.sessions + ' sessions this week started between ' + String(r.window.start).padStart(2, '0') + ':00 and ' + String(r.window.end).padStart(2, '0') + ':00.';
+    else txt = r.sessions + (r.sessions === 1 ? ' session' : ' sessions') + ' · ' + S.duration(r.seconds) + ' this week.' + (r.pattern === 'varied' ? ' Start times varied.' : '');
+    setText('u-log-txt', txt);
   }
   function paintHome() { paintEyebrow(); paintRec(); paintLog(); }
   var rh = window.__echoRenderHome;
@@ -285,10 +470,23 @@
     paintPlayer(); paintTimes();
   }
   var stop = $('u-stop');
+  /* Explicit Stop (player or the mini player's X) ends the session: the history entry is
+     saved by the engine (60 s rule unchanged), and the Resume offer is cleared the same way a
+     completed session clears it (echo:open removed; signed-in sync records "nothing to resume").
+     Interruptions (closing the tab, a call) still leave Resume in place. */
+  function clearResume() { try { localStorage.removeItem('echo:open'); localStorage.setItem('echo:plElapsed', '0'); } catch (e) {} }
+  var mclose = $('mini-close');
+  if (mclose) mclose.addEventListener('click', function () { setTimeout(function () { clearResume(); if (typeof window.__echoRenderHome === 'function') window.__echoRenderHome(); }, 0); });
   if (stop) stop.addEventListener('click', function () {
     if (typeof window.__echoStopPlayer === 'function') window.__echoStopPlayer();
-    if (typeof window.__overlayClosed === 'function') window.__overlayClosed();
+    clearResume();
     if (typeof window.__echoRenderHome === 'function') window.__echoRenderHome();
+    /* pop the player's history entry only once the player is hidden: the back handler
+       minimises a player that is still on screen, which used to bring back the mini player
+       and re-save the resume point of the session that had just ended */
+    setTimeout(function () {
+      if (typeof window.__overlayClosed === 'function') window.__overlayClosed();
+    }, 560);
   });
   /* ---------- S06 Dial: round window photo, Hz unit, Play ---------- */
   var dcard = $('dial-card'), dhz = $('dial-hz'), dplay = $('u-dial-play');
@@ -387,6 +585,227 @@
     if (!out || !body) return;
     var words = (body.textContent || '').trim().split(/\s+/).length;
     out.textContent = Math.max(1, Math.round(words / 220)) + ' min read';
+  })();
+
+  /* ---------- S17–S22 · Profile: hub ("You") and four sub-pages ----------
+     The sections keep their place in the markup. data-sub on #view-profile shows one of them;
+     with no data-sub the view is the hub. Nothing new is stored or sent anywhere. */
+  (function () {
+    var view = $('view-profile');
+    if (!view) return;
+    var tT = $('u-psub-t'), back = $('u-psub-back');
+    var SUBS = {
+      insights: { k: 'Mission log', t: 'Insights', l: 'Worked out on this device from your own listening.' },
+      history: { k: '', t: 'History', l: '' },
+      saved: { k: '', t: 'Saved', l: '' },
+      account: { k: '', t: 'Account & privacy', l: '' }
+    };
+    var hubTop = 0, fromRow = null, range = 'week';
+    function EH() { return window.EchoHistory || null; }
+    function savedNames() {
+      try { var a = JSON.parse(localStorage.getItem('echo:saved') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+    }
+    function counts() {
+      var h = EH();
+      setText('u-pc-hist', String(h ? h.total() : 0));
+      setText('u-pc-saved', String(savedNames().length));
+      hubStats();
+    }
+    /* Hub: three figures for one labelled period (this week), from EchoStats like Home and
+       Insights. The streak is not shown here; echo:streak and the history are left untouched. */
+    /* guest or member, as the account script reports it (#prof-state data-state); the founding
+       label is shown to signed-in members only. "Everything is open" becomes one line. */
+    function hubState() {
+      var st = $('prof-state'), acct = st && st.getAttribute('data-state') === 'signed_in' ? 'member' : 'guest';
+      if (view.getAttribute('data-acct') !== acct) view.setAttribute('data-acct', acct);
+      var m = $('membership'), h = $('sub-h');
+      if (m && h) { var open = h.textContent.trim() === 'Everything is open'; if (m.hasAttribute('data-open') !== open) m.toggleAttribute('data-open', open); }
+    }
+    if ($('prof-state')) new MutationObserver(hubState).observe($('prof-state'), { attributes: true, attributeFilter: ['data-state'] });
+    if ($('sub-h')) new MutationObserver(hubState).observe($('sub-h'), { childList: true, characterData: true, subtree: true });
+    function hubStats() {
+      hubState();
+      var el = $('prof-stats');
+      if (!el || !window.EchoStats) return;
+      var r = window.EchoStats.compute(window.EchoStats.entries(EH()), 'week');
+      var k = r.sessions + '|' + r.seconds + '|' + r.days;
+      if (el.getAttribute('data-k') === k && el.querySelector('.u-hubstats')) return;
+      el.setAttribute('data-k', k);
+      el.innerHTML = '<p class="u-hubper" id="u-hubper">This week <small>since Monday</small></p>'
+        + '<div class="u-hubstats" role="group" aria-labelledby="u-hubper">'
+        + '<div class="pstat"><span class="v">' + r.sessions + '</span><span class="k">' + (r.sessions === 1 ? 'Session' : 'Sessions') + '</span></div>'
+        + '<div class="pstat"><span class="v">' + durHtml(r.seconds) + '</span><span class="k">Listening time</span></div>'
+        + '<div class="pstat"><span class="v">' + r.days + '</span><span class="k">' + (r.days === 1 ? 'Active day' : 'Active days') + '</span></div></div>';
+    }
+    /* renderProfile (index.html) rewrites #prof-stats with the older streak tiles; repaint after it */
+    if ($('prof-stats')) new MutationObserver(function () { if (!$('prof-stats').querySelector('.u-hubstats')) { $('prof-stats').removeAttribute('data-k'); hubStats(); } }).observe($('prof-stats'), { childList: true });
+    function durHtml(s) {
+      var m = Math.round(s / 60);
+      if (m < 60) return m + '<small> min</small>';
+      var h = Math.floor(m / 60), r = m % 60;
+      return h + '<small>h</small>' + (r ? ' ' + (r < 10 ? '0' : '') + r : '');
+    }
+
+    /* S19 · Insights: only what the device actually holds, computed by EchoStats */
+    var RANGES = [['week', 'This week'], ['month', 'Last 30 days'], ['all', 'All time']];
+    function statTiles(r) {
+      return '<div class="u-itiles">'
+        + '<div class="u-itile"><b>' + r.sessions + '</b><span>' + (r.sessions === 1 ? 'Session' : 'Sessions') + '</span></div>'
+        + '<div class="u-itile"><b>' + durHtml(r.seconds) + '</b><span>Listening time</span></div>'
+        + '<div class="u-itile"><b>' + r.days + '</b><span>' + (r.days === 1 ? 'Active day' : 'Active days') + '</span></div></div>';
+    }
+    function partialNote(miss, key) {
+      if (!miss) return '';
+      return '<p class="u-fine u-partial">Partial history: ' + miss + (miss === 1 ? ' older session is' : ' older sessions are')
+        + ' counted in your total of ' + (EH() ? EH().total() : miss) + ', but ' + (miss === 1 ? 'its date is' : 'their dates are')
+        + ' not on this device, so ' + (key === 'all' ? 'they are' : 'some may be') + ' missing from these figures.</p>';
+    }
+    function renderInsights() {
+      var box = $('u-ins');
+      if (!box) return;
+      var S = window.EchoStats, all = S.entries(EH()), r = S.compute(all, range), win = r.window;
+      var seg = '<div class="u-seg" role="group" aria-label="Period">' + RANGES.map(function (x) {
+        return '<button type="button" data-range="' + x[0] + '" aria-pressed="' + (x[0] === range ? 'true' : 'false') + '">' + x[1] + '</button>';
+      }).join('') + '</div>';
+      var head = '<h3 class="u-iperiod">' + r.label + (range === 'week' ? '<small>Since Monday</small>' : '') + '</h3>';
+      var max = Math.max.apply(null, r.hours) || 1;
+      var bars = r.hours.map(function (v, h) {
+        var on = win && win.hours.indexOf(h) >= 0 && v > 0;
+        return '<i' + (on ? ' class="on"' : '') + ' style="height:' + Math.max(3, Math.round(v / max * 100)) + '%"></i>';
+      }).join('');
+      var cap = '<p class="u-icap' + (r.pattern === 'window' ? '' : ' dim') + '">' + esc(S.sentence(r)) + '</p>';
+      var when = '<section class="u-icard" aria-labelledby="u-when-h"><h3 id="u-when-h">When you started</h3>'
+        + '<p class="u-sr">' + esc(S.chartText(r)) + '</p>'
+        + '<div class="u-hist24" aria-hidden="true">' + bars + '</div>'
+        + '<div class="u-haxis" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>' + cap + '</section>';
+      var played = r.played, top = Object.keys(played).sort(function (a, b) { return played[b] - played[a]; }).slice(0, 3);
+      var most = top.length ? '<section class="u-icard" aria-labelledby="u-most-h"><h3 id="u-most-h">Most played</h3><ol class="u-top">' + top.map(function (nm) {
+        var f = byName(nm) || {};
+        return '<li><img src="' + roundSrc(f.img || 'img/astro-rest.png') + '" alt="" width="34" height="34" loading="lazy" decoding="async" /><b>' + esc(nm) + '</b><span>' + S.duration(played[nm]) + '</span></li>';
+      }).join('') + '</ol></section>' : '';
+      box.innerHTML = seg + head + statTiles(r) + partialNote(S.partial(EH(), all, range), range) + when + most;
+    }
+    $('u-ins') && $('u-ins').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-range]');
+      if (!b || b.dataset.range === range) return;
+      range = b.dataset.range;
+      renderInsights();
+      var nb = $('u-ins').querySelector('[data-range="' + range + '"]');
+      if (nb) nb.focus();
+    });
+
+    /* S20 · History: a day label on the first row of each day (rows are rendered by the app) */
+    var WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    var MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    function dayLabel(part) {
+      if (part === 'Today' || part === 'Yesterday') return part;
+      var m = /^(\d+) days ago$/.exec(part);
+      if (!m) return part;
+      var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - parseInt(m[1], 10));
+      return parseInt(m[1], 10) <= 6 ? WD[d.getDay()] : d.getDate() + ' ' + MO[d.getMonth()];
+    }
+    function markDays() {
+      var list = $('hist-list');
+      if (!list) return;
+      var last = null;
+      list.querySelectorAll('.hrow').forEach(function (r) {
+        var sub = r.querySelector('.hsub'), part = sub ? (sub.textContent.split(' · ')[1] || '') : '';
+        var lab = part && part !== last ? dayLabel(part) : null;
+        if (lab) { if (r.getAttribute('data-day') !== lab) r.setAttribute('data-day', lab); }
+        else if (r.hasAttribute('data-day')) r.removeAttribute('data-day');
+        if (part) last = part;
+      });
+    }
+    if ($('hist-list')) new MutationObserver(function () { markDays(); counts(); }).observe($('hist-list'), { childList: true });
+
+    /* S21 · Saved: play or remove; the list is this device's echo:saved, as the library uses it */
+    var RM = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-4-6 4V4.5a1 1 0 0 1 1-1z"/></svg>';
+    function renderSavedList() {
+      var ul = $('u-slist');
+      if (!ul) return;
+      var names = savedNames();
+      ul.innerHTML = names.length ? names.map(function (nm) {
+        var f = byName(nm) || { n: nm, hz: '', cat: 'binaural', img: '' }, hp = f.cat !== 'tone';
+        return '<li><button type="button" class="u-splay" data-fname="' + esc(f.n) + '" data-fhz="' + esc(f.hz) + '" data-fcat="' + esc(f.cat) + '">'
+          + '<img src="' + roundSrc(f.img || 'img/astro-rest.png') + '" alt="" width="48" height="48" loading="lazy" decoding="async" />'
+          + '<span><b>' + esc(f.n) + '</b><small>' + esc(f.hz) + (f.hz ? ' · ' : '') + band(f) + ' <i aria-hidden="true">·</i> ' + (hp ? HP + ' Headphones' : SPK + ' Any speaker') + '</small></span></button>'
+          + '<button type="button" class="u-srm" data-rm="' + esc(f.n) + '" aria-label="Remove ' + esc(f.n) + ' from saved">' + RM + '</button></li>';
+      }).join('') : '<li class="u-sempty-li" style="border:0"><p class="u-sempty">Nothing saved yet. Save a frequency from the player and it appears here.</p></li>';
+      if (view.getAttribute('data-sub') === 'saved') setText('u-psub-l', names.length ? names.length + (names.length === 1 ? ' frequency.' : ' frequencies.') : '');
+    }
+    $('u-slist') && $('u-slist').addEventListener('click', function (e) {
+      var rm = e.target.closest('.u-srm');
+      if (rm) {
+        var nm = rm.getAttribute('data-rm'), li = rm.closest('li'), nx = li && (li.nextElementSibling || li.previousElementSibling);
+        var nxName = nx && nx.querySelector('.u-srm') ? nx.querySelector('.u-srm').getAttribute('data-rm') : null;
+        localStorage.setItem('echo:saved', JSON.stringify(savedNames().filter(function (n) { return n !== nm; })));
+        if (typeof window.__echoRenderSaved === 'function') window.__echoRenderSaved();
+        if (typeof window.__echoSyncSave === 'function') window.__echoSyncSave();
+        renderSavedList(); counts();
+        setText('u-saved-live', nm + ' removed from saved.');
+        var to = nxName && $('u-slist').querySelector('.u-srm[data-rm="' + nxName.replace(/"/g, '\\"') + '"]');
+        (to || $('u-saved-open')).focus();
+        return;
+      }
+      var p = e.target.closest('.u-splay');
+      if (p && typeof window.__echoOpenPlayer === 'function') {
+        window.__echoOpenPlayer({ freq: { name: p.dataset.fname, hz: p.dataset.fhz, cat: p.dataset.fcat } });
+      }
+    });
+    $('u-saved-open') && $('u-saved-open').addEventListener('click', function () { go('library'); });
+
+    /* S22 · Account & privacy: say plainly where mood check-ins live */
+    function moodRow() {
+      var a = $('analytics-row');
+      if (!a || $('u-mood-row')) return;
+      var d = document.createElement('div');
+      d.className = 'srow u-mood-row';
+      d.id = 'u-mood-row';
+      d.innerHTML = '<span class="sic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span>'
+        + '<span class="sname">Mood check-ins stay on this device<small>Never synced, never shared</small></span>';
+      a.parentNode.insertBefore(d, a.nextSibling);
+    }
+
+    function paint(name) {
+      var s = SUBS[name];
+      setText('u-psub-k', s.k); setText('u-psub-t', s.t); setText('u-psub-l', s.l);
+      if (name === 'insights') renderInsights();
+      if (name === 'history') markDays();
+      if (name === 'saved') renderSavedList();
+      if (name === 'account') moodRow();
+    }
+    function open(name, user) {
+      if (!SUBS[name]) return;
+      if (!view.hasAttribute('data-sub')) hubTop = view.scrollTop;
+      fromRow = view.querySelector('.u-prow[data-psub="' + name + '"]');
+      view.setAttribute('data-sub', name);
+      paint(name);
+      view.scrollTop = 0;
+      if (user && tT) tT.focus({ preventScroll: true });
+    }
+    function close(user) {
+      if (!view.hasAttribute('data-sub')) return;
+      view.removeAttribute('data-sub');
+      counts();
+      view.scrollTop = user ? hubTop : 0;
+      if (user && fromRow) fromRow.focus({ preventScroll: true });
+    }
+    view.addEventListener('click', function (e) {
+      var r = e.target.closest('.u-prow');
+      if (r) open(r.getAttribute('data-psub'), true);
+    });
+    if (back) back.addEventListener('click', function () { close(true); });
+    view.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && view.hasAttribute('data-sub') && !e.defaultPrevented) { e.preventDefault(); close(true); }
+    });
+    new MutationObserver(function () {
+      if (device.getAttribute('data-screen') !== 'profile') { if (view.hasAttribute('data-sub')) { view.removeAttribute('data-sub'); hubTop = 0; } }
+      else counts();
+    }).observe(device, { attributes: true, attributeFilter: ['data-screen'] });
+    document.addEventListener('echo:consent', moodRow);
+    window.echoProfile = { open: function (n, focus) { open(n, !!focus); }, close: function () { close(false); }, current: function () { return view.getAttribute('data-sub') || 'hub'; } };
+    counts();
+    moodRow();
   })();
 
   markTabs();
