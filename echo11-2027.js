@@ -100,9 +100,81 @@
     window.__echoOpenPlayer({ freq: { name: r.dataset.fname, hz: r.dataset.fhz, cat: r.dataset.fcat } });
   });
 
-  /* ---------- Breathe: the existing Calm reset ---------- */
-  var bg = $('u-breathe-go');
-  if (bg) bg.addEventListener('click', function () { var r = $('reset-open'); if (r) r.click(); });
+  /* ---------- S12 Breathe: choose here, then run the existing Calm reset (same timer, same events) ---------- */
+  var BR_PAT = { calm: { sec: 10, meta: 'In 4 · out 6' }, box: { sec: 16, meta: 'Box · 4 counts with holds' }, 478: { sec: 19, meta: '4-7-8 · in, hold, out' } };
+  var BR_SUB = { in: 'gently through the nose', out: 'slowly, a long exhale', hold: 'hold softly', holdout: 'rest, then breathe in' };
+  function brGet(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }
+  function brSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var brPat = brGet('echo:u:breathPat', 'calm'), brMin = brGet('echo:u:breathMin', '3');
+  if (!BR_PAT[brPat]) brPat = 'calm';
+  if (['1', '3', '5'].indexOf(brMin) < 0) brMin = '3';
+  function brRadios(group, attr, val, onPick) {
+    if (!group) return;
+    var list = Array.prototype.slice.call(group.querySelectorAll('[role=radio]'));
+    function pick(b, focus) {
+      list.forEach(function (x) { var on = x === b; x.setAttribute('aria-checked', on ? 'true' : 'false'); x.tabIndex = on ? 0 : -1; });
+      if (focus) b.focus();
+      onPick(b.getAttribute(attr));
+    }
+    list.forEach(function (b) { if (b.getAttribute(attr) === val) pick(b, false); });
+    group.addEventListener('click', function (e) { var b = e.target.closest('[role=radio]'); if (b) pick(b, false); });
+    group.addEventListener('keydown', function (e) {
+      var b = e.target.closest('[role=radio]'); if (!b) return;
+      var d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+      if (!d) return; e.preventDefault();
+      pick(list[(list.indexOf(b) + d + list.length) % list.length], true);
+    });
+  }
+  function brMeta() {
+    var t = BR_PAT[brPat].meta + ' · ' + brMin + (brMin === '1' ? ' minute' : ' minutes');
+    setText('u-br-meta', t);
+  }
+  brRadios($('u-br-pats'), 'data-p', brPat, function (v) { brPat = v; brSet('echo:u:breathPat', v); brMeta(); });
+  brRadios($('u-br-mins'), 'data-m', brMin, function (v) { brMin = v; brSet('echo:u:breathMin', v); brMeta(); });
+  var tone = $('u-br-tone');
+  function paintTone() { if (tone) tone.setAttribute('aria-checked', brGet('echo:breathCue', '') === '1' ? 'true' : 'false'); }
+  paintTone();
+  if (tone) tone.addEventListener('click', function () {
+    var on = tone.getAttribute('aria-checked') !== 'true';
+    try { if (on) localStorage.setItem('echo:breathCue', '1'); else localStorage.removeItem('echo:breathCue'); } catch (e) {}
+    paintTone();
+  });
+  var brStart = $('u-br-start');
+  if (brStart) brStart.addEventListener('click', function () {
+    var open = $('reset-open'), go = $('breath-start'); if (!open || !go) return;
+    open.click();                       /* opens the dialog and reads the soft-tone setting */
+    var pb = document.querySelector('#reset-setup .bpick[data-pat="' + brPat + '"]'); if (pb) pb.click();
+    var mb = document.querySelector('#reset-setup .bpick[data-min="' + brMin + '"]'); if (mb) mb.click();
+    go.click();                         /* same Start as before: breath_start, timer, streak */
+  });
+  window.addEventListener('storage', paintTone);
+
+  /* ---------- S13 session: sub line, breath count, time left ---------- */
+  var breathEl = $('breath'), rCount = $('reset-count'), rTimer = $('reset-timer'), rSub = $('u-br-sub'), rDots = $('u-br-dots'), rProg = $('u-br-prog');
+  var brN = 0, brTotal = 0, DOTS = 8;
+  if (rDots) rDots.innerHTML = new Array(DOTS + 1).join('<i></i>');
+  function brPaint() {
+    if (!breathEl) return;
+    var ph = breathEl.dataset.phase || 'in';
+    if (rSub && rCount) rSub.textContent = (rCount.textContent || '') + ' · ' + (BR_SUB[ph] || '');
+    if (rProg && rTimer) rProg.textContent = brTotal ? 'Breath ' + Math.min(brN, brTotal) + ' of ' + brTotal + ' · ' + rTimer.textContent + ' left' : rTimer.textContent + ' left';
+    if (rDots) { var on = brTotal ? Math.ceil(Math.min(brN, brTotal) / brTotal * DOTS) : 0; Array.prototype.forEach.call(rDots.children, function (d, i) { d.classList.toggle('on', i < on); }); }
+  }
+  document.addEventListener('click', function (e) {   /* capture: runs before the original Start handler */
+    if (!e.target.closest || !e.target.closest('#breath-start')) return;
+    var picked = document.querySelector('#reset-setup .bpick[data-pat][aria-checked="true"]'), pm = document.querySelector('#reset-setup .bpick[data-min][aria-checked="true"]');
+    var pid = picked ? picked.getAttribute('data-pat') : '478', mm = pm ? parseInt(pm.getAttribute('data-min'), 10) || 3 : 3;
+    brN = 0; brTotal = BR_PAT[pid] ? Math.floor(mm * 60 / BR_PAT[pid].sec) : 0;
+  }, true);
+  if (breathEl && window.MutationObserver) {
+    new MutationObserver(function () { if (breathEl.dataset.phase === 'in' && breathEl.classList.contains('run')) brN++; brPaint(); }).observe(breathEl, { attributes: true, attributeFilter: ['data-phase'] });
+    if (rCount) new MutationObserver(brPaint).observe(rCount, { childList: true, characterData: true, subtree: true });
+    if (rTimer) new MutationObserver(brPaint).observe(rTimer, { childList: true, characterData: true, subtree: true });
+  }
+
+  /* ---------- Profile: replay the intro ---------- */
+  var ri = $('srow-intro');
+  if (ri) ri.addEventListener('click', function () { if (window.echoIntro) window.echoIntro.replay(); });
 
   /* ---------- Home: eyebrow, recommendation card, Mission Log ---------- */
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
