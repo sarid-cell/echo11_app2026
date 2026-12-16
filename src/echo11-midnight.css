@@ -1,0 +1,245 @@
+/* ECHO.11 2027 · Midnight (Phase 1)
+   The approved 2027 design system applied to the working app.
+   Build: scripts/build-midnight.sh expands the "M " prefix to
+   .device[data-atmos=midnight] (enough specificity to win over the older
+   single-class rules, including the inline <style> blocks later in the page)
+   and minifies to /echo11-midnight.css.
+
+   Tokens (DS1): ground #050607, surface #101316, raised #191D21,
+   text #F2F3F3 (17.9:1), secondary #AEB4B8 (9.4:1), tertiary #878F95 (5.9:1),
+   signal #2DD4F0. The signal rule: aqua means one thing, sound is playing now.
+   Type: Instrument Serif for headlines, Outfit for the interface,
+   IBM Plex Mono for labels. Radii: tile 16, card 22, sheet 32, pill 36. */
+
+@font-face{font-family:'Instrument Serif';font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/instrument-serif-latin-400-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Instrument Serif';font-style:italic;font-weight:400;font-display:swap;src:url(/fonts/instrument-serif-latin-400-italic.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Outfit';font-style:normal;font-weight:200 700;font-display:swap;src:url(/fonts/outfit-variable-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/ibm-plex-mono-400-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:500 700;font-display:swap;src:url(/fonts/ibm-plex-mono-500-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+
+/* ---------- tokens ---------- */
+M{
+  --bg:#050607;--bg-2:#0B0D0F;--surface:#101316;--raised:#191D21;
+  --ink:#F2F3F3;--ink-2:#DADDDF;--muted:#AEB4B8;--faint:#878F95;
+  --line:rgba(255,255,255,.09);--line-2:rgba(255,255,255,.05);
+  --azure:#F2F3F3;--azure-soft:#AEB4B8;--azure-pale:#F2F3F3;--azure-ink:#050607;--azure-tint:rgba(255,255,255,.07);
+  --signal:#2DD4F0;--signal-soft:rgba(45,212,240,.16);--on-light:#050607;
+  --glass:rgba(16,19,22,.62);--glass-strong:rgba(25,29,33,.86);--glass-hair:rgba(255,255,255,.1);
+  --shadow-sm:0 1px 2px rgba(0,0,0,.5);--shadow-md:0 12px 30px -18px rgba(0,0,0,.8);--shadow-lg:0 30px 70px -30px rgba(0,0,0,.9);
+  --img-filter:grayscale(1) contrast(1.05) brightness(.9);--hero-fade:rgba(5,6,7,.72);
+  --ui:'Outfit',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,'SF Mono',Menlo,monospace;
+  --serif:'Instrument Serif',Georgia,serif;
+  --r-tile:16px;--r-card:22px;--r-sheet:32px;
+  color-scheme:dark;
+}
+html:has(.device[data-atmos=midnight]),body:has(.device[data-atmos=midnight]){background:#050607}
+M{background:var(--bg);color:var(--ink);font-family:var(--ui)}
+@media (min-width:701px){M{box-shadow:1px 0 0 rgba(255,255,255,.06),-1px 0 0 rgba(255,255,255,.06)}}
+M :is(button,a,input,select,textarea,[role=button],[role=switch],[role=tab],[tabindex]:not([tabindex="-1"])):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+/* Band colours fold into the monochrome palette: aqua is reserved for sound playing now */
+M [data-band],M #view-library [data-band],M #view-gallery [data-band],M #view-home [data-band],M #view-profile [data-band],M{--band:#AEB4B8;--band-pale:#DADDDF}
+
+/* ---------- shared type ---------- */
+M .screen-title,M .greet h1,M .auth-title,M .prof-id h2,M .pl-name,M .plc-title,M .hp-title,M .sci-hero h1,M .resetscrim h2,M .bk-title,M .lib-head h1,M .lib-head h2,M .gal-head h1,M .gal-head h2,M .dc-name,M .now-text b,M .sub h3,M .ai-body h3{
+  font-family:var(--serif);font-weight:400;letter-spacing:-.01em}
+M .kicker,M .seclabel,M .hist-sample,M .sb-k,M .acct-k{font-family:var(--mono);font-size:11px;font-weight:400;letter-spacing:.16em;text-transform:uppercase;color:var(--faint)}
+M .kicker::before{background:var(--faint)}
+M .screen-sub{color:var(--muted)}
+M :is(.screen-title,.resetscrim h2,.auth-title,.greet h1,.sci-hero h1,.hp-title) b{font-weight:400}
+
+/* ---------- chrome, header and tab bar ---------- */
+M.scrolled .chrome,M:not([data-screen=home]) .chrome{background:rgba(5,6,7,.78);backdrop-filter:blur(24px) saturate(1.4);-webkit-backdrop-filter:blur(24px) saturate(1.4);box-shadow:0 1px 0 rgba(255,255,255,.05)}
+M .chrome::after{background:linear-gradient(180deg,rgba(5,6,7,.78),rgba(5,6,7,0))}
+M .iconbtn,M .resetbtn{background:rgba(16,19,22,.62);border:1px solid var(--line);color:var(--ink);box-shadow:none}
+M .iconbtn:hover{background:var(--raised)}
+M .backbtn,M .sheet-x{background:var(--surface);border:1px solid var(--line);color:var(--ink);box-shadow:none}
+M .tabbar{background:rgba(12,14,16,.82);border:1px solid rgba(255,255,255,.08);backdrop-filter:blur(28px) saturate(1.4);-webkit-backdrop-filter:blur(28px) saturate(1.4);box-shadow:0 24px 54px -16px rgba(0,0,0,.85)}
+M .tab{color:var(--faint)}
+M .tab .tlab{display:block;font-family:var(--ui);font-weight:500;letter-spacing:.02em;font-size:11px;text-transform:lowercase}
+M .tab .tlab::first-letter{text-transform:uppercase}
+M .tab.on,M .tab.on svg{color:var(--ink)}
+
+/* Wordmark: ECHO.11 with its two parallel lines (the echo11.app logo) */
+M .wordmark.svgmark,M .auth-brand .wordmark.svgmark{display:inline-flex;align-items:center;height:16px;color:var(--ink)}
+M .wordmark.svgmark svg{display:block;height:100%;width:auto;fill:currentColor}
+M .splash-word.svgmark{display:block;color:#fff}
+M .splash-word.svgmark svg{display:block;height:34px;width:auto;margin:0 auto;fill:currentColor}
+
+/* ---------- surfaces ---------- */
+M .card,M .glass{background:var(--surface);border:1px solid var(--line);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+M .chip{background:transparent;border:1px solid var(--line);color:var(--muted);box-shadow:none}
+M .chip.on,M .chip .ct{background:var(--ink);border-color:var(--ink);color:var(--on-light);box-shadow:none}
+M .chip.on .ct{background:rgba(5,6,7,.14)}
+M .seg{background:var(--surface);border:1px solid var(--line);box-shadow:none;border-radius:14px}
+M .seg button{color:var(--muted);border-radius:10px}
+M .seg button.on{background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+M .disc{background:var(--surface)}
+M .echo-toast{background:var(--raised);color:var(--ink);border:1px solid var(--line)}
+
+/* Buttons. Primary = light pill on dark; secondary = outline */
+M .begin,M .auth-submit,M .plc-done,M .acct-go,M .hp-btn,M .auth-provider.apple{background:var(--ink);border:1px solid var(--ink);color:var(--on-light);box-shadow:none}
+M .hp-btn{border-radius:36px}
+M .hp-btn.danger{background:#E5675B;border-color:#E5675B;color:#0B0D0F}
+M .auth-provider.google,M .auth-provider.email{background:transparent;border:1px solid rgba(255,255,255,.16);color:var(--ink);box-shadow:none}
+M .begin .begin-hz,M .begin .begin-sep{color:rgba(5,6,7,.6)}
+M .begin-ico{background:var(--on-light);color:var(--ink)}
+M .now-play,M .dc-play{background:var(--ink);color:var(--on-light);box-shadow:none}
+M .mini-play,M .pl-play{background:var(--ink);border-color:var(--ink);color:var(--on-light);box-shadow:none}
+
+/* ---------- consent bar and sheets ---------- */
+M .consentbar{background:rgba(16,19,22,.92);border:1px solid var(--line);color:var(--ink);box-shadow:0 18px 40px -16px rgba(0,0,0,.8)}
+M .consentbar p{color:var(--muted)}
+M .consentbar p b,M .consentbar a{color:var(--ink)}
+M .consentbar .cb-btn{background:transparent;border:1px solid rgba(255,255,255,.22);color:var(--ink)}
+M .scrim,M .hp-scrim{background:rgba(0,0,0,.6)}
+M .sheet{background:var(--bg-2);border:1px solid var(--line);border-bottom:0;box-shadow:0 -30px 70px -20px rgba(0,0,0,.9);border-radius:var(--r-sheet) var(--r-sheet) 0 0}
+M .sheet .grab{background:rgba(255,255,255,.22)}
+M .hp-card{background:var(--bg-2);border:1px solid var(--line);border-bottom:0;border-radius:var(--r-sheet) var(--r-sheet) 0 0;box-shadow:0 -18px 50px rgba(0,0,0,.6)}
+M .hp-ico{background:var(--raised);color:var(--ink)}
+M .hp-title{font-size:30px}
+M .hp-safe{background:var(--surface);border-color:var(--line)}
+M .hp-safe-k{color:var(--faint)}
+M .hp-safe li::before{background:var(--faint)}
+M .hp-link{color:var(--ink);text-decoration:underline;text-underline-offset:3px;font-weight:500}
+M .hp-welcome{color:var(--ink-2)}
+
+/* ---------- splash and welcome ---------- */
+M .splash-tag{max-width:30ch;margin:0 auto;text-align:center;line-height:1.7;letter-spacing:.16em;text-wrap:balance}
+M .splash-meter{background:rgba(255,255,255,.16)}
+M .splash-meter::after{background:var(--ink)}
+M .auth{background:var(--bg)}
+M .auth-veil{background:linear-gradient(180deg,rgba(5,6,7,.2) 0%,rgba(5,6,7,.04) 26%,rgba(5,6,7,.5) 46%,rgba(5,6,7,.88) 66%,var(--bg) 86%)}
+M .auth-scrim{background:linear-gradient(180deg,rgba(5,6,7,0) 0%,rgba(5,6,7,.55) 46%,rgba(5,6,7,.92) 85%,var(--bg) 100%)}
+M .auth-title{font-size:44px;line-height:1.02;letter-spacing:-.01em}
+M .auth-sub,M .auth-note,M .auth-hint{color:var(--muted)}
+M .auth-kick{color:var(--faint)}
+M .auth-kick .ln{background:var(--faint)}
+M .auth-divider .ln{background:var(--line)}
+M .auth-input{background:var(--surface);border:1px solid rgba(255,255,255,.14);color:var(--ink);box-shadow:none}
+M .auth-input::placeholder{color:var(--faint)}
+M .auth-legal{color:var(--faint)}
+M .auth-legal a{color:var(--muted)}
+
+/* ---------- home ---------- */
+M .hero{background:#000}
+M .hero-veil{background:linear-gradient(180deg,rgba(5,6,7,.55) 0%,rgba(5,6,7,.06) 22%,rgba(5,6,7,0) 44%,rgba(5,6,7,.34) 70%,var(--hero-fade) 93%,var(--bg) 100%)}
+M .greet h1{font-size:50px;line-height:1.02;color:#F2F3F3;text-shadow:0 2px 30px rgba(0,0,0,.5)}
+M .greet h1 b{font-weight:400;color:#F2F3F3}
+M .greet .coord{font-family:var(--mono);font-size:11px;letter-spacing:.16em;color:rgba(242,243,243,.72)}
+M .now-prog i{background:rgba(255,255,255,.12)}
+M .now-prog i.fill{background:var(--ink)}
+M .science .si,M .ai-orb{background:var(--raised);color:var(--ink);box-shadow:none;border:1px solid var(--line)}
+M .ai{background:var(--surface);border:1px solid var(--line)}
+M .ai-recrow{background:var(--raised)}
+M .ai-recrow .arr{background:var(--faint);box-shadow:none}
+M .sub{background:var(--surface);border:1px solid var(--line);color:var(--ink);box-shadow:none}
+M .sub p{color:var(--muted)}
+
+/* ---------- dial, library, gallery ---------- */
+M .dial-needle,M .dial-needle::before{background:var(--ink)}
+M .lock-bar{background:rgba(255,255,255,.75)}
+M .lock-date{color:rgba(255,255,255,.9)}
+M .wp .wpro{background:rgba(242,243,243,.92);color:var(--on-light)}
+M .saved-chip{background:transparent;border:1px solid var(--line);color:var(--ink)}
+
+/* ---------- science ---------- */
+M .sci-eq{background:var(--surface);border:1px solid var(--line);color:var(--ink);box-shadow:none}
+
+/* ---------- profile, history, account ---------- */
+M .prof-av{border-radius:50%;border:1px solid var(--line)}
+M .prof-id h2{font-size:34px;line-height:1.05;font-weight:400}
+M .pro-pill{background:transparent;border:1px solid rgba(255,255,255,.16);color:var(--muted)}
+M .pstat{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-tile)}
+M .pstat .v{font-family:var(--serif);font-weight:400;font-size:30px;letter-spacing:0}
+M .pstat .v em{font-family:var(--ui);color:var(--muted)}
+M .pstat .k,M .pstat .l{font-family:var(--mono);letter-spacing:.14em;color:var(--faint)}
+M .hrow:not(:last-child),M .srow{border-color:var(--line)}
+M .slist{border-color:var(--line)}
+M .srow .sic{background:var(--raised);color:var(--ink)}
+M .srow .sarr{color:var(--faint)}
+M .srow .sw{background:rgba(255,255,255,.16)}
+M .srow[aria-checked=true] .sw{background:var(--ink)}
+M .srow[aria-checked=true] .sw i{background:var(--bg)}
+M .srow .sw i{background:var(--ink)}
+M .srow.danger .sic{background:rgba(229,103,91,.12);color:#F08A80}
+M .srow.danger .sname{color:#F08A80}
+M .acct{background:var(--surface);border:1px solid var(--line);box-shadow:none}
+M [data-sync=synced] .ps-dot,M .prof-state[data-state=signed_in] .ps-dot{background:var(--ink);border-color:var(--ink)}
+M .preview-flag{background:rgba(25,29,33,.92);color:var(--ink);border:1px solid var(--line)}
+
+/* ---------- mini player: aqua only while sound plays ---------- */
+M .miniplayer{background:rgba(16,19,22,.92);border:1px solid var(--line);box-shadow:0 18px 40px -16px rgba(0,0,0,.85)}
+M .mini-orb{background:var(--raised);border:1.5px solid rgba(255,255,255,.18);box-shadow:none}
+M .miniplayer.playing .mini-orb{border-color:var(--signal);box-shadow:0 0 0 3px var(--signal-soft);animation:none}
+M .mini-txt span{color:var(--faint)}
+
+/* ---------- player: the spacecraft window ---------- */
+M .player{--pb-accent:var(--ink);background:var(--bg)}
+M .player .pl-scrim{display:none}
+M .player .pbreath{display:none}
+M .player-stage{justify-content:flex-end;padding-top:12px}
+/* the window takes the room the stage has: never under the top bar on short phones */
+M .pl-window{position:relative;height:min(100%,300px);width:auto;max-width:76vw;aspect-ratio:1;flex:0 1 auto;min-height:0}
+@media (max-height:760px){M .pl-capzone{height:36px}M .pl-track{margin-top:22px}M .pl-controls{margin-top:22px;gap:8px}M .pl-timer{margin-top:2px}}
+@media (max-height:620px){M .pl-capzone{height:16px}M .pl-name{font-size:30px}M .pl-timer{font-size:28px}M .pl-track{margin-top:14px}M .pl-controls{margin-top:12px;gap:2px}M .pl-info{gap:4px}}
+M .pl-ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);overflow:visible}
+M .pl-ring circle{fill:none;stroke-width:2.5}
+M .pl-ring .pl-ring-track{stroke:rgba(255,255,255,.1)}
+M .pl-ring .pl-ring-arc{stroke:var(--faint);stroke-linecap:round;stroke-dasharray:100 100;stroke-dashoffset:100;transition:stroke-dashoffset 1s linear,stroke .4s}
+M .player.playing .pl-ring .pl-ring-arc{stroke:var(--signal)}
+M .pl-portal{position:absolute;inset:9%;border-radius:50%;overflow:hidden;background:#0B0D0F;box-shadow:0 0 0 1px rgba(255,255,255,.14),0 0 0 7px rgba(255,255,255,.03),inset 0 0 40px rgba(0,0,0,.6)}
+M .pl-portal::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;background:radial-gradient(120% 90% at 30% 18%,rgba(255,255,255,.12),rgba(255,255,255,0) 46%),radial-gradient(closest-side,rgba(0,0,0,0) 72%,rgba(0,0,0,.45) 100%)}
+M .pl-portal .pl-photo{position:absolute;inset:0;z-index:0}
+M .pl-portal .pl-photo img{position:absolute;inset:0;width:100%;height:100%;opacity:1;scale:1.28;transform-origin:var(--pl-focal-x,50%) var(--pl-focal,35%);filter:grayscale(1) contrast(1.08) brightness(.92);animation:plKen 90s ease-in-out infinite alternate}
+M .pl-name{font-size:38px;line-height:1.05;font-weight:400}
+M .pl-sig{background:transparent;border:0;color:var(--muted);backdrop-filter:none;-webkit-backdrop-filter:none}
+M .pl-sig .sd{background:var(--faint);box-shadow:none}
+M .player.playing .pl-sig .sd{background:var(--signal);box-shadow:0 0 6px rgba(45,212,240,.6)}
+M .pl-timer{font-size:34px;font-weight:400;color:var(--ink)}
+M .pl-k{color:var(--faint)}
+M .pl-track{background:rgba(255,255,255,.1)}
+M .pl-fill{background:var(--faint)}
+M .player.playing .pl-fill{background:var(--signal)}
+M .pl-tick-dot{background:var(--muted);box-shadow:0 0 0 2px var(--bg)}
+M .pl-times,M .pl-shift{color:var(--faint)}
+M .pl-amb{background:transparent;border:1px solid var(--line);color:var(--muted);box-shadow:none}
+M .pl-amb.on{color:var(--ink);border-color:rgba(255,255,255,.22)}
+M .pl-amb.on .dot{background:var(--ink);box-shadow:none}
+M .pl-total{color:var(--ink);background:transparent;border:1px solid rgba(255,255,255,.16)}
+M .pl-total[aria-expanded=true]{background:var(--ink);border-color:var(--ink);color:var(--on-light)}
+M .pl-lenmenu{background:var(--raised);border:1px solid var(--line)}
+M .pl-lenmenu button{background:transparent;border-color:var(--line);color:var(--ink)}
+M .pl-lenmenu button.on{background:var(--ink);border-color:var(--ink);color:var(--on-light);box-shadow:none}
+M .pl-why{color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+M .pl-safe{color:var(--faint)}
+M .pl-caption{font-style:italic;font-size:19px;color:var(--ink-2)}
+M .pl-audio-note{background:var(--raised);border-color:var(--line);color:var(--ink)}
+M .pl-complete{background:var(--bg)}
+M .plc-stage .pbreath.rest{display:flex;width:180px;height:180px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+M .plc-stage .pbreath.rest>span:not(.plc-check){display:none}
+M .plc-check{color:var(--ink);filter:none}
+M .plc-dot{background:var(--faint);box-shadow:none}
+M .plc-title{font-size:38px;font-weight:400}
+M .plc-pill{background:transparent;border:1px solid rgba(255,255,255,.16);color:var(--ink)}
+M .plc-pill.on{background:var(--ink);border-color:var(--ink);color:var(--on-light);box-shadow:none}
+
+/* ---------- breathing reset (keeps its own night palette) ---------- */
+M .resetscrim{background:radial-gradient(80% 60% at 50% 38%,#121518,#050607 78%)}
+M .bring{border-color:rgba(255,255,255,.16)}
+M .bcore{border-color:rgba(255,255,255,.3)}
+
+
+/* ---------- accessibility: 44 pt targets, 11 pt minimum for labels ---------- */
+M .backbtn,M .prof-back .backbtn,M #science-back,M #profile-back,M .mini-close{min-width:44px;min-height:44px}
+M .lock-save{min-height:44px}
+M .pl-k,M .pro-pill,M .pstat .k,M .sub-k,M .cat-tag,M .sc-hz,M .sc-tag,M .dc-band,M .scard-hz,M .shelf-band,M .lock-tag,M .qweek,M .mlab,M .breath-k,M .sd-phones,M .t-ear,M .sd-cap{font-size:11px}
+
+/* mini player: the frequency portrait in a small window */
+M .mini-orb{background-size:cover;background-position:50% 30%}
+
+/* ---------- reduced motion ---------- */
+@media (prefers-reduced-motion:reduce){
+  M .pl-portal .pl-photo img{animation:none}
+  M .pl-ring .pl-ring-arc{transition:none}
+}

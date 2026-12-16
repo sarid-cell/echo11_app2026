@@ -26,7 +26,8 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
 <title>echo·11 — Binaural Beats App for Calm, Focus &amp; Sleep</title>
 <link rel="canonical" href="https://www.echo11.space/" />
 <meta name="description" content="echo·11 — 22 binaural and pure-tone frequencies for calm, focus and rest. Twenty quiet minutes a day, with headphones." />
-<meta name="theme-color" content="#E9E9E7" />
+<meta name="theme-color" content="#050607" />
+<meta name="color-scheme" content="dark" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="echo·11" />
 <meta property="og:title" content="echo·11 — frequencies for calm, focus and rest" />
@@ -39,22 +40,14 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
 <meta name="twitter:image" content="https://www.echo11.space/img/hero-portrait.jpg?v=13e2b5bd" />
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=e2114b7e" />
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=61aa5d20" />
-<link rel="manifest" href="/manifest.webmanifest?v=63184e97" />
+<link rel="manifest" href="/manifest.webmanifest?v=4a9eb0b1" />
 <link rel="preload" as="image" href="img/hero-portrait-736.avif?v=b89bc752" type="image/avif" fetchpriority="high" imagesrcset="img/hero-portrait-480.avif?v=2dfa3bc2 480w, img/hero-portrait-736.avif?v=b89bc752 736w, img/hero-portrait-828.avif?v=ba0bd6b0 828w" imagesizes="(min-width: 701px) 393px, 100vw" />
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-<link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<!-- webfonts, async: render never blocks on a font CDN; system stack shows first -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/geist@5.2.5/index.min.css" media="print" onload="this.media='all'" />
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/geist-mono@5.2.5/index.min.css" media="print" onload="this.media='all'" />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400;1,6..72,500&display=optional" media="print" onload="this.media='all'" />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@300;400&display=optional" media="print" onload="this.media='all'" />
-<noscript>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/geist@5.2.5/index.min.css" />
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/geist-mono@5.2.5/index.min.css" />
-</noscript>
+<!-- Fonts are self-hosted (/fonts, SIL OFL): Instrument Serif, Outfit, IBM Plex Mono.
+     Declared in echo11-midnight.css; no font CDN, no third-party origin on the critical path. -->
+<link rel="preload" as="font" type="font/woff2" href="/fonts/outfit-variable-latin.woff2" crossorigin />
 <link rel="stylesheet" href="echo11-app.css?v=ef471577" />
 <link rel="stylesheet" href="echo11-web.css?v=819aa8cb" />
+<link rel="stylesheet" href="echo11-midnight.css?v=41fc056f" />
 <!-- Bonus book (Founding Pass) — bundled as a blob for standalone export -->
 <meta name="ext-resource-dependency" content="media/echo-volume-one.pdf" data-resource-id="book" />
 <script type="application/ld+json">
@@ -80,10 +73,11 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
 </script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><symbol id="echo-mark" viewBox="0 -16 3708 726"><path d="M82 694V0H176V694ZM146 694V608H544V694ZM146 380V298H511V380ZM146 86V0H538V86Z M1062 704Q987 704 923 677Q859 650 812 600Q764 551 738 486Q712 421 712 347Q712 272 738 207Q764 142 811 94Q858 45 922 18Q986 -10 1060 -10Q1142 -10 1205 18Q1267 46 1314 94L1250 159Q1217 122 1169 101Q1122 80 1060 80Q1006 80 960 100Q914 119 880 155Q846 191 828 240Q809 289 809 347Q809 405 828 454Q846 503 880 539Q914 575 960 594Q1006 614 1061 614Q1126 614 1174 592Q1222 571 1255 534L1320 598Q1272 648 1208 676Q1143 704 1062 704Z M1510 694V0H1604V694ZM1958 694V0H2052V694ZM1574 378V292H1980V378Z M2607 704Q2533 704 2469 676Q2405 649 2357 600Q2309 550 2282 486Q2256 420 2256 346Q2256 271 2282 207Q2309 142 2357 93Q2404 44 2468 17Q2531 -10 2605 -10Q2679 -10 2742 17Q2806 44 2854 93Q2902 142 2929 207Q2956 272 2956 347Q2956 422 2929 486Q2902 552 2854 600Q2807 649 2744 676Q2680 704 2607 704ZM2605 614Q2680 614 2736 579Q2793 545 2826 484Q2858 424 2858 346Q2858 288 2840 240Q2821 191 2787 155Q2753 119 2707 100Q2661 80 2605 80Q2531 80 2474 114Q2418 148 2385 208Q2352 268 2352 346Q2352 404 2371 453Q2390 503 2424 538Q2457 574 2504 594Q2550 614 2605 614Z M3223 704Q3194 704 3176 685Q3158 666 3158 638Q3158 610 3176 591Q3194 573 3223 573Q3251 573 3269 591Q3288 610 3288 638Q3288 666 3269 685Q3251 704 3223 704Z"/><rect x="3408" y="0" width="80" height="694" rx="40"/><rect x="3628" y="0" width="80" height="694" rx="40"/></symbol></svg>
 <div class="stage">
   <span class="stage-label">echo.|| · binaural frequencies for calm, focus and rest</span>
 
-  <div class="device" data-screen="home" data-atmos="daylight" data-img="mono" data-accent="azure">
+  <div class="device" data-screen="home" data-atmos="midnight" data-img="mono" data-accent="azure">
 
     <!-- ░░ PERSISTENT CHROME ░░ -->
     <div class="chrome">
@@ -96,7 +90,7 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
         </span>
       </div>
       <div class="appheader">
-        <span class="wordmark" aria-label="echo.11">echo<span class="mk" aria-hidden="true"><i></i><i></i></span></span>
+        <span class="wordmark svgmark" role="img" aria-label="ECHO.11"><svg viewBox="0 -16 3708 726" aria-hidden="true" focusable="false"><use href="#echo-mark"/></svg></span>
         <div class="hgroup">
           <button class="resetbtn" id="reset-open" aria-label="Calm reset">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0-6 6c0 4 6 12 6 12s6-8 6-12a6 6 0 0 0-6-6z" opacity=".35"/><circle cx="12" cy="9" r="2.4"/></svg>
@@ -456,7 +450,6 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
 
     <!-- ░░ PLAYER · guided first listen ░░ -->
     <div class="player" id="player" hidden role="dialog" aria-label="Now playing — Alpha Clarity" aria-modal="true" data-signal="binaural">
-      <div class="pl-photo" aria-hidden="true"><img id="pl-photo-img" src="img/face-up.webp?v=4794df09" alt="" width="928" height="1232" decoding="async" loading="lazy" /></div>
       <div class="pl-scrim" aria-hidden="true"></div>
       <div class="pl-plate" id="pl-plate" hidden aria-hidden="true">N.03</div>
       <button class="player-min" id="player-min" aria-label="Back — the session keeps playing">
@@ -473,6 +466,10 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
       </div>
 
       <div class="player-stage">
+        <div class="pl-window" aria-hidden="true">
+          <svg class="pl-ring" viewBox="0 0 240 240" focusable="false"><circle class="pl-ring-track" cx="120" cy="120" r="117"/><circle class="pl-ring-arc" id="pl-ring" cx="120" cy="120" r="117" pathLength="100"/></svg>
+          <div class="pl-portal"><div class="pl-photo" aria-hidden="true"><img id="pl-photo-img" src="img/face-up.webp?v=4794df09" alt="" width="928" height="1232" decoding="async" loading="lazy" /></div></div>
+        </div>
         <div class="pbreath" id="pbreath" aria-hidden="true">
           <span class="pb-ripple w1"></span><span class="pb-ripple w2"></span><span class="pb-ripple w3"></span>
           <span class="pb-ring r1"></span>
@@ -854,7 +851,7 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
         </span>
       </div>
       <div class="auth-brand">
-        <span class="wordmark" aria-label="echo.11">echo<span class="mk" aria-hidden="true"><i></i><i></i></span></span>
+        <span class="wordmark svgmark" role="img" aria-label="ECHO.11"><svg viewBox="0 -16 3708 726" aria-hidden="true" focusable="false"><use href="#echo-mark"/></svg></span>
       </div>
 
       <div class="auth-inner">
@@ -881,13 +878,13 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
     </div>
 
     <!-- ░░ SPLASH / boot ░░ -->
-    <div class="splash" id="splash" role="img" aria-label="echo.|| booting">
+    <div class="splash" id="splash" role="img" aria-label="ECHO.11 is starting">
       <video class="splash-video" id="splash-video" autoplay muted loop playsinline preload="metadata" poster="img/astro-woman.jpg?v=ab5303f4">
         <source src="media/splash.mp4?v=963fab5c" type="video/mp4" />
       </video>
       <div class="splash-veil" aria-hidden="true"></div>
       <div class="splash-mark">
-        <span class="splash-word" aria-hidden="true">echo<span class="splash-mk"><i></i><i></i></span></span>
+        <span class="splash-word svgmark" aria-hidden="true"><svg viewBox="0 -16 3708 726" aria-hidden="true" focusable="false"><use href="#echo-mark"/></svg></span>
         <span class="splash-tag">binaural frequencies for calm, focus and rest</span>
       </div>
     </div>
@@ -941,7 +938,7 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
   </div>
 </div>
 
-<script>!function(){var device=document.querySelector(".device"),panel=document.getElementById("tweaks"),state=Object.assign({},{atmosphere:"daylight",imagery:"mono",accent:"sky"});function apply(){device.setAttribute("data-atmos",state.atmosphere),device.setAttribute("data-img",state.imagery),device.setAttribute("data-accent",state.accent),panel.querySelectorAll(".twk-seg").forEach((function(seg){var key=seg.getAttribute("data-key");seg.querySelectorAll("button").forEach((function(b){b.classList.toggle("on",b.getAttribute("data-val")===state[key])}))})),panel.querySelectorAll(".twk-chips").forEach((function(grp){var key=grp.getAttribute("data-key");grp.querySelectorAll(".twk-chip").forEach((function(b){var on=b.getAttribute("data-val")===state[key];b.classList.toggle("on",on),b.innerHTML=on?'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4 5L19 6"/><\/svg>':""}))}))}panel.querySelectorAll(".twk-seg, .twk-chips").forEach((function(grp){grp.addEventListener("click",(function(e){var b=e.target.closest("button");b&&b.getAttribute("data-val")&&function(key,val){state[key]=val,apply();var edits={};edits[key]=val;try{window.parent.postMessage({type:"__edit_mode_set_keys",edits:edits},"*")}catch(e){}window.dispatchEvent(new CustomEvent("tweakchange",{detail:edits}))}(grp.getAttribute("data-key"),b.getAttribute("data-val"))}))})),window.addEventListener("message",(function(e){var t=e&&e.data&&e.data.type;"__activate_edit_mode"===t?panel.hidden=!1:"__deactivate_edit_mode"===t&&(panel.hidden=!0)})),document.getElementById("twk-close").addEventListener("click",(function(){panel.hidden=!0;try{window.parent.postMessage({type:"__edit_mode_dismissed"},"*")}catch(e){}})),document.getElementById("twk-drag").addEventListener("mousedown",(function(e){if(!e.target.closest(".twk-x")){var r=panel.getBoundingClientRect(),sx=e.clientX,sy=e.clientY,sr=window.innerWidth-r.right,sb=window.innerHeight-r.bottom;window.addEventListener("mousemove",mv),window.addEventListener("mouseup",(function up(){window.removeEventListener("mousemove",mv),window.removeEventListener("mouseup",up)}))}function mv(ev){panel.style.right=Math.max(8,sr-(ev.clientX-sx))+"px",panel.style.bottom=Math.max(8,sb-(ev.clientY-sy))+"px"}})),apply();try{window.parent.postMessage({type:"__edit_mode_available"},"*")}catch(e){}}();</script>
+<script>!function(){var device=document.querySelector(".device"),panel=document.getElementById("tweaks"),state=Object.assign({},{atmosphere:"midnight",imagery:"mono",accent:"sky"});function apply(){device.setAttribute("data-atmos",state.atmosphere),device.setAttribute("data-img",state.imagery),device.setAttribute("data-accent",state.accent),panel.querySelectorAll(".twk-seg").forEach((function(seg){var key=seg.getAttribute("data-key");seg.querySelectorAll("button").forEach((function(b){b.classList.toggle("on",b.getAttribute("data-val")===state[key])}))})),panel.querySelectorAll(".twk-chips").forEach((function(grp){var key=grp.getAttribute("data-key");grp.querySelectorAll(".twk-chip").forEach((function(b){var on=b.getAttribute("data-val")===state[key];b.classList.toggle("on",on),b.innerHTML=on?'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4 5L19 6"/><\/svg>':""}))}))}panel.querySelectorAll(".twk-seg, .twk-chips").forEach((function(grp){grp.addEventListener("click",(function(e){var b=e.target.closest("button");b&&b.getAttribute("data-val")&&function(key,val){state[key]=val,apply();var edits={};edits[key]=val;try{window.parent.postMessage({type:"__edit_mode_set_keys",edits:edits},"*")}catch(e){}window.dispatchEvent(new CustomEvent("tweakchange",{detail:edits}))}(grp.getAttribute("data-key"),b.getAttribute("data-val"))}))})),window.addEventListener("message",(function(e){var t=e&&e.data&&e.data.type;"__activate_edit_mode"===t?panel.hidden=!1:"__deactivate_edit_mode"===t&&(panel.hidden=!0)})),document.getElementById("twk-close").addEventListener("click",(function(){panel.hidden=!0;try{window.parent.postMessage({type:"__edit_mode_dismissed"},"*")}catch(e){}})),document.getElementById("twk-drag").addEventListener("mousedown",(function(e){if(!e.target.closest(".twk-x")){var r=panel.getBoundingClientRect(),sx=e.clientX,sy=e.clientY,sr=window.innerWidth-r.right,sb=window.innerHeight-r.bottom;window.addEventListener("mousemove",mv),window.addEventListener("mouseup",(function up(){window.removeEventListener("mousemove",mv),window.removeEventListener("mouseup",up)}))}function mv(ev){panel.style.right=Math.max(8,sr-(ev.clientX-sx))+"px",panel.style.bottom=Math.max(8,sb-(ev.clientY-sy))+"px"}})),apply();try{window.parent.postMessage({type:"__edit_mode_available"},"*")}catch(e){}}();</script>
 <!-- ░░ BONUS BOOK · styles ░░ -->
 <style id="book-styles">
 /* —— Profile bonus card —— */
@@ -1057,5 +1054,8 @@ var from=q.get("from");if(from&&/^[a-z0-9_-]{1,40}$/.test(from)){var he=/_he$/.t
   </svg>
 </template>
 <script src="echo11-account.js?v=2d1f12ba"></script>
+<!-- Player window: the ring mirrors the elapsed bar (#pl-fill); aqua only while sound plays (CSS).
+     The mini player shows the same portrait in a small window. -->
+<script>!function(){var f=document.getElementById("pl-fill"),r=document.getElementById("pl-ring");if(f&&r&&window.MutationObserver){var u=function(){var w=parseFloat(f.style.width)||0;r.style.strokeDashoffset=String(100-Math.max(0,Math.min(100,w)))};new MutationObserver(u).observe(f,{attributes:!0,attributeFilter:["style"]}),u()}var im=document.getElementById("pl-photo-img"),orb=document.querySelector("#miniplayer .mini-orb");if(im&&orb&&window.MutationObserver){var o=function(){var src=im.currentSrc||im.getAttribute("src");src&&(orb.style.backgroundImage="url(\""+src.replace(/"/g,"")+"\")")};new MutationObserver(o).observe(im,{attributes:!0,attributeFilter:["src"]}),im.addEventListener("load",o),o()}}();</script>
 </body>
 </html>
